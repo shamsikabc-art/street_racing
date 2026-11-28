@@ -3716,7 +3716,7 @@ function applySharedAdminPayload(cfg) {
    SUPABASE CLOUD SYNC (game_config, game_scores, game_ghosts)
    ========================================================================== */
 const SUPABASE_DEFAULT_URL = 'https://ptljdccetxmxgstojrpm.supabase.co';
-const SUPABASE_DEFAULT_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB0bGpkY2NldHhteGdzdG9qcnBtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NTY3MDgsImV4cCI6MjExM';
+const SUPABASE_DEFAULT_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB0bGpkY2NldHhteGdzdG9qcnBtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NTY3MDgsImV4cCI6MjExMTEzMjcwOH0';
 
 function getSupabaseCreds() {
   const cfg = (state && state.supabaseConfig) ? state.supabaseConfig : {};
@@ -3833,9 +3833,12 @@ async function sbSaveCurrentAccountProfile() {
 
 async function sbLoadAccountProfile(accountKey) {
   if (!accountKey) return null;
-  const rows = await sbFetch(`game_config?key=eq.${encodeURIComponent('profile_' + accountKey)}&select=value&limit=1`);
+  const normKey = String(accountKey).trim().toLowerCase();
+  const rows = await sbFetch(`game_config?key=eq.${encodeURIComponent('profile_' + normKey)}&select=value,updated_at&limit=1`);
   if (Array.isArray(rows) && rows[0] && rows[0].value && typeof rows[0].value === 'object') {
-    return rows[0].value;
+    const val = Object.assign({}, rows[0].value);
+    if (!val.updatedAt && rows[0].updated_at) val.updatedAt = rows[0].updated_at;
+    return val;
   }
   return null;
 }
@@ -4669,11 +4672,22 @@ async function handleUserLogin() {
   }
 
   if (!state.profiles) state.profiles = {};
-  const key = login.toLowerCase();
-  if (!state.profiles[key] || state.profiles[key].password !== pass) {
+  const key = login.trim().toLowerCase();
+  if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof sbLoadAccountProfile === 'function') {
+    const cloudProf = await sbLoadAccountProfile(key);
+    if (cloudProf) {
+      const localProf = state.profiles[key];
+      if (!localProf || new Date(cloudProf.updatedAt || 0) >= new Date(localProf.updatedAt || 0)) {
+        state.profiles[key] = Object.assign(createFreshPlayerProfile(login, cloudProf.password || pass), localProf || {}, cloudProf);
+        await dbSaveState(state);
+      }
+    }
+  }
+  if (!state.profiles[key] || (state.profiles[key].password && state.profiles[key].password !== pass)) {
     return showAuthError('Неверный логин или пароль. Если у вас нет аккаунта — зарегистрируйтесь.');
   }
-  enterGameAsUser(state.profiles[key].username, key, false);
+  if (!state.profiles[key].password) state.profiles[key].password = pass;
+  enterGameAsUser(state.profiles[key].username || login, key, false);
 }
 
 async function quickGuestPlay() {
@@ -4698,13 +4712,20 @@ async function enterGameAsUser(username, accountKey, isAdmin = false) {
   isAdminUnlocked = !!isAdmin;
 
   if (!state.profiles) state.profiles = {};
+  const normKey = String(accountKey || '').trim().toLowerCase();
+  currentAccountKey = normKey;
+  let loadedFromCloud = false;
   if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof sbLoadAccountProfile === 'function') {
-    const cloudProf = await sbLoadAccountProfile(accountKey);
+    const cloudProf = await sbLoadAccountProfile(normKey);
     if (cloudProf) {
-      const localProf = state.profiles[accountKey];
-      if (!localProf || new Date(cloudProf.updatedAt || 0) >= new Date(localProf.updatedAt || 0)) {
-        state.profiles[accountKey] = Object.assign(createFreshPlayerProfile(username, ''), cloudProf);
-      }
+      const localProf = state.profiles[normKey];
+      const preservedPass = (localProf && localProf.password) ? localProf.password : (cloudProf.password || '');
+      state.profiles[normKey] = Object.assign(
+        createFreshPlayerProfile(cloudProf.username || username, preservedPass),
+        cloudProf,
+        { password: preservedPass || cloudProf.password || '' }
+      );
+      loadedFromCloud = true;
     }
   }
 
@@ -4726,7 +4747,11 @@ async function enterGameAsUser(username, accountKey, isAdmin = false) {
   applyCustomUIDesign();
   switchTab('garage');
   updateUI();
-  showToast(isAdminUnlocked ? 'Вход выполнен: Администратор' : ('Добро пожаловать в гараж, ' + username + '!'));
+  showToast(
+    isAdminUnlocked
+      ? 'Вход выполнен: Администратор'
+      : (loadedFromCloud ? ('☁️ Профиль загружен из облака: ' + username) : ('Добро пожаловать в гараж, ' + username + '!'))
+  );
 }
 
 function logoutUser() {
@@ -4855,7 +4880,7 @@ async function saveGame() {
   syncLiveStateToCurrentProfile();
   const savedLocal = await dbSaveState(state);
   if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof sbSaveCurrentAccountProfile === 'function') {
-    sbSaveCurrentAccountProfile();
+    try { await sbSaveCurrentAccountProfile(); } catch (e) {}
   }
   return savedLocal;
 }
