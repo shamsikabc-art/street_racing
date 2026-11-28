@@ -5546,8 +5546,16 @@ function goToAutoSalonFromViki() {
 }
 
 function goToCityQuests() {
-  switchTab('city');
-  switchCitySubTab('quests');
+  if (typeof activeMainTab !== 'undefined' && activeMainTab !== 'garage') {
+    switchTab('garage');
+  }
+  if (typeof openGarageModal === 'function') {
+    openGarageModal('quests');
+  } else {
+    const qModal = document.getElementById('garageQuestsModal');
+    if (qModal) qModal.classList.add('active');
+    if (typeof renderCityQuests === 'function') renderCityQuests();
+  }
 }
 
 function getStoryStagesList() {
@@ -5618,7 +5626,7 @@ function advanceQuests(eventType, amount = 1) {
   });
   if (completedNow) {
     setTimeout(() => {
-      showToast(`📋 Задание «${completedNow}» выполнено! Забери награду в Городе → Задания`);
+      showToast(`📋 Задание «${completedNow}» выполнено! Забери награду в разделе Задания`);
     }, 650);
   }
 }
@@ -5839,7 +5847,7 @@ function renderGarage() {
           <div class="viki-avatar">${vikiAvatarHtml}</div>
           <div class="viki-body">
             <div class="viki-name">👩🏻 Вики — твой менеджер</div>
-            <div class="viki-text">«Отличный выбор! Загляни в <strong>Город → Задания</strong> и прими первые 3 задания — за их выполнение откроются Тюнинг, Нитро и АКПП!»</div>
+            <div class="viki-text">«Отличный выбор! Открой <strong>Задания</strong> и прими первые 3 задания — за их выполнение откроются Тюнинг, Нитро и АКПП!»</div>
             <div style="display:flex; gap:6px;">
               <button class="btn btn-primary btn-sm" style="flex:1;" onclick="dismissVikiIntro(); goToCityQuests();">📋 К заданиям</button>
               <button class="btn btn-secondary btn-sm" onclick="dismissVikiIntro()">Скрыть</button>
@@ -5857,7 +5865,7 @@ function renderGarage() {
             <div class="viki-mini-ava">${vikiAvatarHtml}</div>
             <div class="viki-body" style="margin:0;">
               <div style="font-size:12px; font-weight:800; color:${readyCount > 0 ? 'var(--green)' : 'var(--gold)'};">
-                ${readyCount > 0 ? `🎁 Готово наград: ${readyCount}! Забери их в Городе → Задания` : `📋 Доступны новые задания от Вики (${unacceptedCount})!`}
+                ${readyCount > 0 ? `🎁 Готово наград: ${readyCount}! Забери их в разделе Задания` : `📋 Доступны новые задания от Вики (${unacceptedCount})!`}
               </div>
             </div>
             <button class="btn btn-primary btn-sm" onclick="goToCityQuests()">Открыть</button>
@@ -12117,34 +12125,244 @@ function recordTournamentFirstPlaceTrophy(tourn) {
   return recordTournamentTop10Trophy(tourn, 1);
 }
 
+function getWorldChatLoginLabel() {
+  try {
+    if (typeof currentAccount === 'string' && currentAccount.trim()) {
+      return currentAccount.trim();
+    }
+    if (typeof currentUserKey === 'string' && currentUserKey && state.profiles && state.profiles[currentUserKey]?.username) {
+      return String(state.profiles[currentUserKey].username).trim();
+    }
+    if (typeof currentAccountKey === 'string' && currentAccountKey && state.profiles && state.profiles[currentAccountKey]?.username) {
+      return String(state.profiles[currentAccountKey].username).trim();
+    }
+  } catch (e) {}
+  return (state && state.player && state.player.username) ? String(state.player.username).trim() : 'Racer';
+}
+
+function escapeChatHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+let worldChatPollTimer = null;
+let worldChatSyncInFlight = false;
+let worldChatLastRenderedKey = '';
+
 function getWorldChatMessages() {
   if (!Array.isArray(state.worldChat)) {
     state.worldChat = [
-      { author: 'Viki_Manager', text: 'Добро пожаловать в мировой чат гонщиков! Делитесь результатами и собирайтесь на заезды.', time: '12:00' },
-      { author: 'TurboAlex', text: 'Кто на какой машине крутит лучшие времена на 402м?', time: '12:04' }
+      { id: 'seed_1', author: 'Viki_Manager', login: 'Viki_Manager', text: 'Добро пожаловать в мировой чат гонщиков! Делитесь результатами и собирайтесь на заезды.', time: '12:00', ts: 0 },
+      { id: 'seed_2', author: 'TurboAlex', login: 'TurboAlex', text: 'Кто на какой машине крутит лучшие времена на 402м?', time: '12:04', ts: 1 }
     ];
   }
   return state.worldChat;
 }
 
-function sendWorldChatMessage() {
+function normalizeWorldChatList(rawList) {
+  const arr = Array.isArray(rawList) ? rawList : [];
+  const cleaned = [];
+  const seen = new Set();
+  for (const item of arr) {
+    if (!item || typeof item !== 'object') continue;
+    const rawLogin = String(item.login || item.author || item.username || 'Racer').trim() || 'Racer';
+    const txt = String(item.text || item.message || '').trim().slice(0, 240);
+    if (!txt) continue;
+    const ts = Number(item.ts) || Date.parse(item.created_at || '') || 0;
+    const timeStr = String(item.time || (ts ? new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '')).trim();
+    const id = String(item.id || `${rawLogin}_${ts}_${txt.slice(0, 24)}`);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    cleaned.push({
+      id,
+      author: rawLogin,
+      login: rawLogin,
+      text: txt,
+      time: timeStr,
+      ts
+    });
+  }
+  cleaned.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  return cleaned.slice(-60);
+}
+
+async function sbLoadWorldChat() {
+  if (typeof isSupabaseConfigured !== 'function' || !isSupabaseConfigured() || typeof sbFetch !== 'function') {
+    return null;
+  }
+  const rows = await sbFetch('game_config?key=eq.shared_world_chat&select=value,updated_at&limit=1');
+  if (Array.isArray(rows) && rows[0] && rows[0].value) {
+    const val = rows[0].value;
+    const list = Array.isArray(val) ? val : (Array.isArray(val.messages) ? val.messages : []);
+    return normalizeWorldChatList(list);
+  }
+  return null;
+}
+
+async function sbSaveWorldChat(messages) {
+  if (typeof isSupabaseConfigured !== 'function' || !isSupabaseConfigured() || typeof sbFetch !== 'function') {
+    return null;
+  }
+  const normalized = normalizeWorldChatList(messages);
+  return await sbFetch('game_config?on_conflict=key', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=minimal',
+    body: JSON.stringify([{
+      key: 'shared_world_chat',
+      value: { messages: normalized },
+      updated_at: new Date().toISOString()
+    }])
+  });
+}
+
+async function syncWorldChatFromCloud(forceRender = false) {
+  if (worldChatSyncInFlight) return;
+  worldChatSyncInFlight = true;
+  try {
+    const cloudMsgs = await sbLoadWorldChat();
+    if (Array.isArray(cloudMsgs) && cloudMsgs.length > 0) {
+      const localList = getWorldChatMessages();
+      const merged = normalizeWorldChatList([...localList, ...cloudMsgs]);
+      const prevSig = JSON.stringify(localList.map(m => [m.id, m.login || m.author, m.text, m.time]));
+      const nextSig = JSON.stringify(merged.map(m => [m.id, m.login || m.author, m.text, m.time]));
+      state.worldChat = merged;
+      if (prevSig !== nextSig) {
+        if (typeof dbSaveState === 'function') {
+          try { await dbSaveState(state); } catch (e) {}
+        }
+        if (forceRender && activeGarageModal === 'chat') {
+          renderGarageChatBody();
+        }
+      }
+    }
+  } catch (e) {}
+  finally {
+    worldChatSyncInFlight = false;
+  }
+}
+
+function startWorldChatPolling() {
+  stopWorldChatPolling();
+  syncWorldChatFromCloud(true);
+  worldChatPollTimer = setInterval(() => {
+    if (activeGarageModal === 'chat') {
+      syncWorldChatFromCloud(true);
+    } else {
+      stopWorldChatPolling();
+    }
+  }, 4000);
+}
+
+function stopWorldChatPolling() {
+  if (worldChatPollTimer) {
+    clearInterval(worldChatPollTimer);
+    worldChatPollTimer = null;
+  }
+}
+
+async function sendWorldChatMessage() {
   const inp = document.getElementById('worldChatInput');
   if (!inp) return;
   const txt = (inp.value || '').trim();
   if (!txt) return;
-  const nick = (typeof getCurrentPlayerDisplayName === 'function')
-    ? getCurrentPlayerDisplayName()
-    : (currentAccount || 'Racer');
+  const loginName = getWorldChatLoginLabel();
+  const nowTs = Date.now();
+  const timeStr = new Date(nowTs).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const list = getWorldChatMessages();
-  list.push({
-    author: nick,
+
+  // Подтянуть свежие сообщения перед записью, чтобы не затереть чужие реплики
+  if (typeof sbLoadWorldChat === 'function') {
+    try {
+      const fresh = await sbLoadWorldChat();
+      if (Array.isArray(fresh) && fresh.length) {
+        state.worldChat = normalizeWorldChatList([...list, ...fresh]);
+      }
+    } catch (e) {}
+  }
+
+  const targetList = getWorldChatMessages();
+  targetList.push({
+    id: `msg_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+    author: loginName,
+    login: loginName,
     text: txt.slice(0, 240),
-    time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    time: timeStr,
+    ts: nowTs
   });
-  if (list.length > 60) list.splice(0, list.length - 60);
+  state.worldChat = normalizeWorldChatList(targetList);
   inp.value = '';
-  saveGame();
-  if (activeGarageModal) renderGarageModalContent(activeGarageModal);
+  renderGarageChatBody();
+  if (typeof dbSaveState === 'function') {
+    try { await dbSaveState(state); } catch (e) {}
+  }
+  if (typeof sbSaveWorldChat === 'function') {
+    try {
+      await sbSaveWorldChat(state.worldChat);
+      await syncWorldChatFromCloud(true);
+    } catch (e) {}
+  }
+}
+
+function renderGarageChatBody() {
+  const box = document.getElementById('garageChatModalBody');
+  if (!box) return;
+  const myLogin = getWorldChatLoginLabel();
+  const msgs = getWorldChatMessages();
+  const listEl = document.getElementById('worldChatMessagesList');
+  const activeInp = document.getElementById('worldChatInput');
+  const draftVal = activeInp ? activeInp.value : '';
+  const wasFocused = activeInp && document.activeElement === activeInp;
+
+  const chatHtml = msgs.map(m => {
+    const msgLogin = String(m.login || m.author || 'Racer').trim() || 'Racer';
+    const isMine = msgLogin.toLowerCase() === myLogin.toLowerCase();
+    return `
+      <div style="background:${isMine ? 'rgba(0,229,255,0.08)' : '#0b0d12'}; border:1px solid ${isMine ? 'rgba(0,229,255,0.45)' : 'var(--border)'}; border-radius:8px; padding:7px 9px; margin-bottom:6px; font-size:11px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:3px;">
+          <span style="display:inline-flex; align-items:center; gap:5px; min-width:0;">
+            <strong style="color:${isMine ? 'var(--green)' : 'var(--nitro)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@${escapeChatHtml(msgLogin)}</strong>
+            ${isMine ? '<span class="tag" style="padding:1px 5px; font-size:9px; color:var(--green); border-color:var(--green);">Вы</span>' : ''}
+          </span>
+          <span style="color:var(--muted); font-size:10px; flex-shrink:0;">${escapeChatHtml(m.time || '')}</span>
+        </div>
+        <div style="color:#f3f4f6; word-break:break-word; line-height:1.35;">${escapeChatHtml(m.text)}</div>
+      </div>
+    `;
+  }).join('');
+
+  const sig = `${myLogin}|${msgs.length}|${chatHtml}`;
+  if (!listEl || worldChatLastRenderedKey === '') {
+    worldChatLastRenderedKey = sig;
+    box.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; font-size:11px; color:var(--muted);">
+        <span>Ваш логин в чате: <strong style="color:var(--green);">@${escapeChatHtml(myLogin)}</strong></span>
+        <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:10px;" onclick="syncWorldChatFromCloud(true)">🔄 Обновить</button>
+      </div>
+      <div id="worldChatMessagesList" style="max-height:255px; overflow-y:auto; margin-bottom:8px;">${chatHtml}</div>
+      <div style="display:flex; gap:6px;">
+        <input type="text" id="worldChatInput" placeholder="Написать сообщение от @${escapeChatHtml(myLogin)}..." maxlength="240"
+          onkeydown="if(event.key==='Enter') sendWorldChatMessage()"
+          style="flex:1; background:#0b0d12; border:1px solid var(--border); color:#fff; padding:7px 9px; border-radius:7px; font-size:12px;" />
+        <button type="button" class="btn btn-primary btn-sm" onclick="sendWorldChatMessage()">➤</button>
+      </div>
+    `;
+    const newList = document.getElementById('worldChatMessagesList');
+    if (newList) newList.scrollTop = newList.scrollHeight;
+  } else if (worldChatLastRenderedKey !== sig) {
+    worldChatLastRenderedKey = sig;
+    const prevScroll = listEl.scrollTop;
+    const wasNearBottom = (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight) < 36;
+    listEl.innerHTML = chatHtml;
+    listEl.scrollTop = wasNearBottom ? listEl.scrollHeight : prevScroll;
+  }
+
+  const curInp = document.getElementById('worldChatInput');
+  if (curInp && draftVal && !curInp.value) curInp.value = draftVal;
+  if (curInp && wasFocused) curInp.focus();
 }
 
 
@@ -12517,10 +12735,16 @@ function openGarageModal(name) {
     if (el) el.classList.toggle('active', k === name);
   });
   renderGarageModalContent(name);
+  if (name === 'chat') {
+    startWorldChatPolling();
+  } else {
+    stopWorldChatPolling();
+  }
 }
 
 function closeGarageModal(name) {
   const target = name || activeGarageModal;
+  if (target === 'chat' || !name) stopWorldChatPolling();
   if (target) {
     const el = document.getElementById('garage' + target.charAt(0).toUpperCase() + target.slice(1) + 'Modal');
     if (el) el.classList.remove('active');
@@ -12630,28 +12854,9 @@ function renderGarageModalContent(name) {
   }
 
   if (name === 'chat') {
-    const box = document.getElementById('garageChatModalBody');
-    if (!box) return;
-    const msgs = getWorldChatMessages();
-    const chatHtml = msgs.map(m => `
-      <div style="background:#0b0d12; border:1px solid var(--border); border-radius:7px; padding:6px 8px; margin-bottom:6px; font-size:11px;">
-        <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
-          <strong style="color:var(--nitro);">${m.author}</strong>
-          <span style="color:var(--muted); font-size:10px;">${m.time || ''}</span>
-        </div>
-        <div style="color:#e5e7eb;">${m.text}</div>
-      </div>
-    `).join('');
-
-    box.innerHTML = `
-      <div style="max-height:260px; overflow-y:auto; margin-bottom:8px;">${chatHtml}</div>
-      <div style="display:flex; gap:6px;">
-        <input type="text" id="worldChatInput" placeholder="Написать сообщение..." maxlength="240"
-          onkeydown="if(event.key==='Enter') sendWorldChatMessage()"
-          style="flex:1; background:#0b0d12; border:1px solid var(--border); color:#fff; padding:7px 9px; border-radius:7px; font-size:12px;" />
-        <button type="button" class="btn btn-primary btn-sm" onclick="sendWorldChatMessage()">➤</button>
-      </div>
-    `;
+    worldChatLastRenderedKey = '';
+    renderGarageChatBody();
+    syncWorldChatFromCloud(true);
   }
 }
 
