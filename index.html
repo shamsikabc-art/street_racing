@@ -8960,7 +8960,7 @@ function scrollToCityMapHub() {
 }
 
 function switchCitySubTab(sub) {
-  if(!['dealer','auction','bank'].includes(sub))return showToast('Этот раздел пока недоступен.');
+  if(!['dealer','buyback','auction','store','bank'].includes(sub))return showToast('Этот раздел пока недоступен.');
   activeCitySubTab = sub;
   const hub = document.getElementById('cityMapHub');
   const panel = document.getElementById('citySubsectionPanel');
