@@ -1,0 +1,79 @@
+const titles={street:'Выиграй 8 уличных гонок',arena:'Выиграй 4 гонки со случайным подбором'};
+export function mountWeeklyQuests(client,w=window,d=document){
+ const roots=new Set();let pending=null,writing=false,epoch=0;
+ const account=()=>w.r7vikBankAdminAccount?.();
+ const el=(p,t,v)=>{const n=d.createElement(t);if(v)n.textContent=v;p.appendChild(n);return n;};
+ async function request(args={}){
+  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),6500);
+  try{
+   const {data,error}=await client.rpc('r7vik_weekly_gold',args).abortSignal(ac.signal);
+   if(error)throw error;
+   if(!data||!/^\d{4}-\d{2}-\d{2}$/.test(data.period)||data.reward_gold!==3||!Array.isArray(data.quests))throw Error();
+   return data;
+  }finally{clearTimeout(timer);}
+ }
+ function active(){
+   for(const node of roots)if(!node.isConnected)roots.delete(node);
+   return [...roots];
+ }
+ function button(p,label,fn){
+   const b=el(p,'button',label);b.type='button';b.className='btn btn-green btn-sm';b.addEventListener('click',fn);return b;
+ }
+ function draw(node,data){
+   node.replaceChildren();
+   const heading=el(node,'div','Недельные задания');
+   heading.style.cssText='font-size:12px;font-weight:900;color:var(--nitro);margin-bottom:5px';
+   const reset=new Date(data.reset_at);
+   const detail=el(node,'div',Number.isFinite(reset.valueOf())?'Новый цикл: '+reset.toLocaleDateString('ru-RU',{timeZone:'UTC'})+' в 00:00 UTC':'Сброс по понедельникам в 00:00 UTC');
+   detail.style.cssText='font-size:11px;color:var(--muted);margin-bottom:8px';
+   for(const q of data.quests){
+    const target=q.id==='street'?8:q.id==='arena'?4:0;
+    if(!target||q.target!==target||!Number.isInteger(q.progress)||q.progress<0||q.progress>target||typeof q.claimed!=='boolean')continue;
+    const card=el(node,'div');card.className='contract-item'+(q.progress===target&&!q.claimed?' done':'');
+    const top=el(card,'div');top.className='contract-top';el(top,'span',titles[q.id]);
+    const reward=el(top,'span','+3 золота');reward.style.cssText='color:var(--gold);font-weight:800;white-space:nowrap';
+    const bar=el(card,'div');bar.className='contract-prog-bar';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',titles[q.id]);
+    bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(target));bar.setAttribute('aria-valuenow',String(q.progress));
+    const fill=el(bar,'div');fill.className='contract-prog-fill';fill.style.width=Math.round(100*q.progress/target)+'%';
+    const foot=el(card,'div');foot.className='contract-foot';
+    const count=el(foot,'span','Прогресс недели: '+q.progress+'/'+target);count.style.color='var(--muted)';
+    if(q.claimed){
+      const label=el(foot,'span','✅ Получено');label.style.cssText='color:var(--green);font-weight:800';
+    }else if(q.progress===target){
+      const b=button(foot,'Забрать награду',()=>void claim(q.id,data.period));b.disabled=writing;
+    }
+   }
+ }
+ function error(text){
+  for(const node of active()){
+   node.replaceChildren();const e=el(node,'p',text);e.setAttribute('role','status');
+   button(node,'Обновить',()=>void refresh());
+  }
+ }
+ async function refresh(){
+  const who=account();if(!who||writing||!active().length)return;
+  if(pending?.who===who)return pending.task;
+  const token=++epoch;
+  const task=request().then(data=>{if(token===epoch&&who===account()&&!writing)for(const e of active())draw(e,data);})
+    .catch(()=>{if(token===epoch&&who===account()&&!writing)error('Недельные задания: нет связи с сервером.');})
+    .finally(()=>{if(pending?.task===task)pending=null;});
+  pending={who,task};return task;
+ }
+ async function claim(id,period){
+  const who=account();if(!who||writing)return;
+  writing=true;++epoch;pending=null;
+  for(const node of active())for(const b of node.querySelectorAll('button'))b.disabled=true;
+  try{
+   const data=await request({p_quest:id,p_period:period});
+   if(account()!==who)return;
+   writing=false;
+   for(const node of active())draw(node,data);
+   try{const x=await w.r7vikOnlineApi.state();if(account()===who&&x.wallet)w.r7vikArenaWallet?.(who,x.wallet);}catch{}
+   if(data.paid&&account()===who)w.showToast?.('+3 золота за недельное задание');
+  }catch{if(account()===who)error('Награда не подтверждена. Обнови прогресс и попробуй снова.');}
+  finally{writing=false;}
+ }
+ w.addEventListener('online',()=>void refresh());
+ w.setInterval(()=>{if(d.visibilityState==='visible'&&active().some(x=>x.offsetParent!==null))void refresh();},15000);
+ return node=>{if(!node||!account())return;roots.add(node);void refresh();};
+}
