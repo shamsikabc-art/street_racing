@@ -50,7 +50,7 @@ async function openImage(src,w){
   img.src=src;
  });
 }
-async function fromFile(file,w,d){
+export async function packV62Body(file,w,d){
  if(!file||file.size>4_000_000)throw Error('Выбери PNG или WebP до 4 МБ.');
  const bytes=await file.arrayBuffer(),mime=verifyUploadHeader(bytes);
  const objectUrl=w.URL.createObjectURL(new Blob([bytes],{type:mime}));
@@ -150,7 +150,7 @@ export function attachV62Bodies(client,w=window,d=document){
   const put=(p,tag,text)=>{const a=d.createElement(tag);if(text)a.textContent=text;p.appendChild(a);return a;};
   const box=put(slot,'details');box.id='r7vikCarBodyControls';
   put(box,'summary','Замена изображения кузова');
-  put(box,'p','PNG / WebP 800 × 284, прозрачный фон, кузов без колёс. Совмести арки с оригиналом: положения осей не меняются. Для нового кузова сделай отдельную маску.');
+  put(box,'p','PNG / WebP 800 × 284, прозрачный фон, кузов без колёс. Совмести арки или поправь оси через «Колёса и крепления» после замены кузова. Для нового кузова сделай отдельную маску.');
   const select=put(put(box,'label','Машина '),'select');
   const input=put(put(box,'label',' Файл '),'input');input.type='file';input.accept='image/png,image/webp';
   const preview=put(box,'img');preview.alt='Проверка расположения кузова';preview.style.cssText='max-width:100%;height:auto';preview.hidden=true;
@@ -165,7 +165,7 @@ export function attachV62Bodies(client,w=window,d=document){
    if(!alive()||!ready||pending)return;
    const id=select.value;draft=null;preview.hidden=true;pending=true;refresh();
    try{
-    const o=await fromFile(input.files?.[0],w,d);
+    const o=await packV62Body(input.files?.[0],w,d);
     if(alive()&&id===select.value){draft=o;preview.src=o;preview.hidden=false;hint.textContent='Проверь кузов перед публикацией.';}
    }catch(e){if(alive())hint.textContent=e.message;}finally{pending=false;refresh();}
   });
@@ -197,7 +197,12 @@ export function attachV62Bodies(client,w=window,d=document){
   }catch(e){if(alive())hint.textContent=e.message;}
  }
  w.r7vikSharedCarBody=get;w.r7vikPrepareCarBody=prepare;
+ w.r7vikWheelBodyHead=id=>{
+  if(!reset())return null;
+  const h=heads.get(id);return {revision:h?.rev??0,custom:h?.custom??false};
+ };
  w.addEventListener('r7vik-admin-open',()=>void panel());
+ w.addEventListener('r7vik-car-created',()=>void panel());
  w.addEventListener('r7vik-design-refresh',()=>void read(true));
  w.addEventListener('online',()=>void read(true));
  w.setInterval(()=>{if(d.visibilityState==='visible'&&account())void read();},15000);

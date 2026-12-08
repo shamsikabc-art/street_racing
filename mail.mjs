@@ -2,7 +2,8 @@ const nick=/^[A-Za-z0-9_]{3,24}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const units=[['cash','Наличные',100000],['gold','Золото',100],['vip','VIP',20],['fuel','Топливо',25]];
 const reward=m=>[...units.filter(([k])=>Number.isSafeInteger(m[k])&&m[k]>0).map(([k,label])=>label+': +'+m[k]),
- ...(typeof m.rim==='string'&&/^[a-z0-9_]{2,64}$/.test(m.rim)?['Диски: '+(globalThis.r7vikTuningItemName?.('rim',m.rim)||m.rim)]:[])].join(' · ');
+ ...(typeof m.rim==='string'&&/^[a-z0-9_]{2,64}$/.test(m.rim)?['Диски: '+(globalThis.r7vikTuningItemName?.('rim',m.rim)||m.rim)]:[]),...(m.trophy?['Кубок турнира']:[]),
+ ...(typeof m.prize_car==='string'&&/^[a-z0-9_]{2,64}$/.test(m.prize_car)?['Машина: '+(m.prize_car_name||m.prize_car)]:[])].join(' · ');
 const messages={unavailable:'Получатель больше не найден. Проверь ник.',nonce_conflict:'Подтверждение устарело. Проверь письмо заново.',fuel_disabled:'Серверное топливо сейчас отключено.',limit:'Достигнут лимит отправки писем за час.',fuel_capacity:'Не хватает места в баке. Освободи место и повтори: остальные награды не списаны.',wallet_limit:'Баланс достиг предела.',unclaimed:'Сначала забери награду.'};
 export function attachV62Mail(client,w=window,d=document){
  const account=()=>w.r7vikBankAdminAccount?.()||null;
@@ -63,6 +64,7 @@ export function attachV62Mail(client,w=window,d=document){
      const done=['claimed','already_claimed','archived','read'].includes(r?.result);
      if(!done){msg.textContent=messages[r?.result]||'Действие недоступно.';return false;}
      if((r.result==='claimed'||r.result==='already_claimed')&&r.wallet) w.r7vikMailConfirmed?.(who,r);
+     if(m.trophy&&action==='claim')void w.r7vikCups?.refresh?.(true);
      const current=box;
      if(attached(current))await render(current,r.result==='claimed'?'Награда получена.':r.result==='already_claimed'?'Награда уже была получена.':'');
      else void count(true);
@@ -75,20 +77,21 @@ export function attachV62Mail(client,w=window,d=document){
     const all=button(panel,'Забрать все награды',async()=>{
      if(session()!==who||generation!==stamp||mutation)return;
      mutation=true;++refreshId;all.disabled=true;
-     let credited=0,blocked=0,wallet=null,fuel=null;
+     let credited=0,blocked=0,wallet=null,fuel=null;const prizeCars=[];
      try{
       for(const m of ready){
        if(session()!==who||generation!==stamp)break;
        try{
         const r=await rpc('r7vik_player_mail_act',{p_id:m.id,p_action:'claim'});
         if(!['claimed','already_claimed'].includes(r?.result)){blocked++;continue;}
-        if(r.result==='claimed')credited++;
+        if(r.result==='claimed'){credited++;if(r.prize_car)prizeCars.push(r.prize_car);}
         if(r.wallet)wallet=r.wallet;
         if(Number.isSafeInteger(r.fuel))fuel=r.fuel;
        }catch{blocked++;}
       }
       if(session()===who&&generation===stamp){
-       if(wallet)w.r7vikMailConfirmed?.(who,{wallet,fuel});
+       if(wallet)w.r7vikMailConfirmed?.(who,{wallet,fuel,prizeCars});
+       if(ready.some(m=>m.trophy))void w.r7vikCups?.refresh?.(true);
        const current=box;
        if(attached(current))await render(current,'Получено: '+credited+(blocked?' · Осталось: '+blocked:'')+'.');
        else void count(true);

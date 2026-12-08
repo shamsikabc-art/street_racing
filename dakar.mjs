@@ -1,6 +1,7 @@
 const required=Object.freeze({
  respect:'Дакар открывается с 1000 Респекта.',
  locked_stage:'Сначала выиграй предыдущий этап.',
+ stage_disabled:'Этап временно недоступен. Выбери другой.',
  unowned_car:'Выбери машину, которой владеет этот аккаунт.',
  race_active:'Дакар уже идёт на другом экране. Закрой тот заезд или дождись его завершения.',
  cooldown:'Подожди немного перед новым стартом.',
@@ -20,7 +21,7 @@ export function createDakarTransport(request,{uuid=()=>globalThis.crypto.randomU
  }
  function select(stage,car){
   const account=session();
-  if(!account||!/^dak[1-8]$/.test(stage)||typeof car!=='string')return false;
+  if(!account||!/^dak(?:[1-9]|[12]\d|3[0-2])$/.test(stage)||typeof car!=='string')return false;
   context={stage,car,account};
   return true;
  }

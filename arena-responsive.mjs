@@ -1,8 +1,8 @@
 import {createArenaStream} from './arena-stream-v39.mjs';
 import {createArenaPerf} from './arena-perf-v39.mjs';
-import {makeArenaController} from './arena-controller-v39.mjs';
+import {makeArenaController} from './arena-controller-v39.mjs?v=rules-v62';
 
-export function mountResponsiveArena(client,{selectedCar,account,onFuel,onState,onReward,onClose,onBoard,raceActive}) {
+export function mountResponsiveArena(client,{selectedCar,selectedAuto=()=>false,account,onFuel,onState,onReward,onClose,onBoard,raceActive}) {
 const el=id=>document.getElementById(id);
 let perfEnabled=false;
 try{
@@ -29,7 +29,7 @@ const arenaStream=createArenaStream(client,(match,elapsed,p,a,ps,as)=>{
 const rpc=async(name,args,pollSignal)=>{
  const useStream=name==='r7vik_arena_tick'&&args?.p_action!=='leave'&&arenaStream.ready(args?.p_match);
  const request=client.rpc(useStream?'r7vik_arena_tick_live':name,args);
- const gameplay=['r7vik_arena_tick','r7vik_arena_queue'].includes(name);
+ const gameplay=['r7vik_arena_tick','r7vik_arena_queue','r7vik_arena_queue_mode'].includes(name);
  const abort=gameplay&&typeof request.abortSignal==='function'?new AbortController():null;
  const timeout=abort?setTimeout(()=>abort.abort(),2800):null;
  const yieldPoll=()=>abort?.abort();
@@ -114,7 +114,7 @@ async function open(){
  const v=++version;
  timer=setTimeout(()=>{if(version===v&&engaged){close();toast('Соперник не нашёлся. Попробуй ещё раз.');}},90000);
  opening=true;
- try{await controller.start(car);}finally{opening=false;}
+ try{await controller.start(car,Boolean(selectedAuto(car)));}finally{opening=false;}
  return engaged&&version===v;
 }
 return {open,cancel,close};

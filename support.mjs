@@ -44,6 +44,14 @@ export function attachV62Support(client,w=window,d=document){
   if(row.replied)add(c,'p','Ответ: '+time(row.replied));
   return c;
  };
+ // Only update open, foreground inboxes; never redraw a reply being written.
+ let refreshPlayer=null,refreshAdmin=null;
+ const visible=()=>d.visibilityState==='visible'&&w.navigator?.onLine!==false;
+ const tick=()=>{if(visible()){refreshPlayer?.();refreshAdmin?.();}};
+ w.setInterval(tick,12000);
+ w.addEventListener('online',tick);
+ w.addEventListener('r7vik-support-tab',tick);
+ d.addEventListener('visibilitychange',tick);
  let version=0,playerRoot=null,owner=null,drafts=new Map(),pending=null;
  function sync(){
   const cur=account();
@@ -51,7 +59,7 @@ export function attachV62Support(client,w=window,d=document){
   return cur;
  }
  function closePlayer(){
-  version++;
+  version++;refreshPlayer=null;
   if(playerRoot)playerRoot.replaceChildren();
   playerRoot=null;
   sync();
@@ -62,17 +70,18 @@ export function attachV62Support(client,w=window,d=document){
   closePlayer();
   const who=sync(),ref=version;
   playerRoot=root;
-  if(!who){add(root,'p','Войди через Google, чтобы написать в поддержку.');return;}
+  if(!who){add(root,'p','Войди в онлайн-аккаунт, чтобы написать в поддержку.');return;}
   const alive=()=>sync()===who&&version===ref&&playerRoot===root&&root.isConnected;
   add(root,'p','Обращение увидишь только ты и администратор. Не отправляй пароли, коды и платёжные данные.');
   const input=field(root,'Обращение в поддержку');
   if(pending)input.value=pending.text;
   const status=setStatus(root,'');
   const list=add(root,'div');list.style.maxHeight='15rem';list.style.overflowY='auto';
-  let readVersion=0,sending=false;
-  async function load(){
+  let readVersion=0,sending=false,loading=false;
+  async function load(quiet=false){
    if(!alive())return;
-   const read=++readVersion;
+   if(quiet&&(loading||sending))return;
+   const read=++readVersion;loading=true;
    try{
     const rows=await request('r7vik_support_list');
     if(!alive()||read!==readVersion)return;
@@ -80,7 +89,8 @@ export function attachV62Support(client,w=window,d=document){
     list.replaceChildren();
     if(!rows.length)add(list,'p','Обращений пока нет.');
     else for(const row of rows)card(list,row,false);
-   }catch{if(alive()&&read===readVersion)status.textContent='Не удалось загрузить обращения. Попробуй обновить список.';}
+   }catch{if(!quiet&&alive()&&read===readVersion)status.textContent='Не удалось загрузить обращения. Попробуй обновить список.';}
+   finally{if(read===readVersion)loading=false;}
   }
   const send=btn(root,'Отправить обращение',async()=>{
    const value=input.value.trim();
@@ -106,6 +116,7 @@ export function attachV62Support(client,w=window,d=document){
    }finally{if(alive()){sending=false;send.disabled=false;}}
   },true);
   btn(root,'Обновить список',()=>void load());
+  refreshPlayer=()=>{if(alive())void load(true);else refreshPlayer=null;};
   void load();
  };
  async function admin(){
@@ -116,18 +127,25 @@ export function attachV62Support(client,w=window,d=document){
   const alive=()=>sync()===who&&host.isConnected;
   const status=setStatus(host,'');
   const board=add(host,'section');
-  let answered=false, cursor=null, version=0;
-  async function load(append=false){
-   const ref=++version;
-   if(!alive())return;
-   status.textContent='Загружаем обращения…';
+  let answered=false,cursor=null,version=0,loading=false,paged=false,replyCount=0,signature='';
+  const panel=slot.closest('#r7vik-v62-adm-support');
+  const onScreen=()=>alive()&&!!panel&&!panel.hidden&&host.getClientRects().length>0;
+  const editing=()=>replyCount>0||board.contains(d.activeElement)&&d.activeElement?.tagName==='TEXTAREA'
+    ||[...board.querySelectorAll('textarea')].some(input=>input.value.trim()!=='');
+  async function load(append=false,quiet=false){
+   if(!alive()||quiet&&(loading||paged||editing()))return;
+   const ref=++version;loading=true;
+   if(!quiet)status.textContent='Загружаем обращения…';
    try{
     const args={p_answered:answered};
     if(append&&cursor)Object.assign(args,cursor);
     const rows=await request('r7vik_support_admin_list',args);
     if(!alive()||ref!==version)return;
     if(!Array.isArray(rows)||rows.length>25||!rows.every(x=>valid(x,true)))throw Error();
-    if(!append){board.replaceChildren();cursor=null;}
+    const key=JSON.stringify([answered,rows]);
+    if(quiet&&(!onScreen()||editing()||key===signature))return;
+    if(!append){board.replaceChildren();cursor=null;paged=false;signature=key;}
+    else paged=true;
     board.querySelector('#r7vikSupportMore')?.remove();
     status.textContent=!rows.length&&!append?'Нет обращений.':'';
     for(const row of rows){
@@ -146,7 +164,7 @@ export function attachV62Support(client,w=window,d=document){
        if(!nonce){msg.textContent='Сейчас не удаётся отправить ответ.';return;}
        current={text:value,nonce};drafts.set(row.id,current);
       }
-      reply.disabled=true;
+      reply.disabled=true;replyCount++;
       try{
        const ack=await request('r7vik_support_reply',{p_id:row.id,p_text:value,p_nonce:current.nonce});
        if(!alive())return;
@@ -157,7 +175,7 @@ export function attachV62Support(client,w=window,d=document){
         if(['P0001','22023','42501','23505'].includes(error?.code))drafts.delete(row.id);
         reply.disabled=false;msg.textContent=errorMessage(error,'Ответ не подтверждён. Попробуй снова не меняя текст.');
        }
-      }
+      }finally{replyCount--;}
      },true);
     }
     const last=rows.at(-1);
@@ -165,14 +183,16 @@ export function attachV62Support(client,w=window,d=document){
     if(rows.length===25){
      const more=btn(board,'Показать ещё',()=>void load(true));more.id='r7vikSupportMore';
     }
-   }catch{if(alive()&&ref===version)status.textContent='Не удалось загрузить обращения. Проверь доступ и связь.';}
+   }catch{if(!quiet&&alive()&&ref===version)status.textContent='Не удалось загрузить обращения. Проверь доступ и связь.';}
+   finally{if(ref===version)loading=false;}
   }
   const tools=add(host,'div');
   host.insertBefore(tools,board);
   btn(tools,'Ожидают ответа',()=>{answered=false;void load();});
   btn(tools,'Отвеченные',()=>{answered=true;void load();});
   btn(tools,'Обновить',()=>void load());
-  void load();
+  refreshAdmin=()=>{if(onScreen())void load(false,true);else if(!alive())refreshAdmin=null;};
+  if(onScreen())void load();
  }
  w.addEventListener('r7vik-admin-open',()=>void admin());
  return Object.freeze({closePlayer});

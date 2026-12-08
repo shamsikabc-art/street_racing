@@ -2,6 +2,8 @@ const ok=n=>Number.isInteger(n)&&n>=0&&n<=250;
 const messages={
  fuel:'До старта не хватает топлива.',
  race_active:'Другой уличный заезд ещё идёт.',
+ district_disabled:'Эта трасса временно недоступна. Выбери другую.',
+ unowned_car:'Выбери свою машину в гараже.',
  nonce_conflict:'Начни новый заезд.',
  update_required:'Обнови игру, чтобы начать заезд.',
  locked:'Заправка откроется после трёх побед на улице.',
@@ -92,10 +94,10 @@ export function makeSharedTank(api,{session,storage,uuid=()=>globalThis.crypto.r
 }
 export function makeMeteredStreet(request,{session,storage,uuid=()=>globalThis.crypto.randomUUID()}){
  let scope=null;
- const start=(district)=>{
+ const start=(district,car)=>{
   const account=session();
-  if(!account||!/^loc[1-4]$/.test(district))return false;
-  scope={account,district};
+  if(!account||!/^loc(?:[1-9]|[12]\d|3[0-2])$/.test(district)||!(/^[a-z0-9_]{2,40}$/).test(car??''))return false;
+  scope={account,district,car};
   return true;
  };
  async function rpc(name,args={}){
@@ -107,9 +109,12 @@ export function makeMeteredStreet(request,{session,storage,uuid=()=>globalThis.c
   let data;
   if(name==='r7vik_arena_queue'){
    const same=old?.district===view.district;
-   const next=same?old:{district:view.district,nonce:uuid()};
+   const next=same?old:{district:view.district,car:view.car,nonce:uuid()};
    if(!same&&!write(storage,k,next))return {outcome:'unavailable',message:'Браузер блокирует сохранение заезда. Топливо не списано.'};
-   data=await request('r7vik_street_drive_fuel',{p_district:next.district,p_nonce:next.nonce});
+   // Retry the same quoted car; old pre-upgrade tickets continue through the old RPC.
+   data=next.car
+     ?await request('r7vik_street_start_car',{p_district:next.district,p_nonce:next.nonce,p_car:next.car})
+     :await request('r7vik_street_drive_fuel',{p_district:next.district,p_nonce:next.nonce});
    if(data?.reason==='race_active'&&old)write(storage,k,old);
   }else if(name==='r7vik_arena_tick'){
    data=await request('r7vik_street_drive_fuel',{p_attempt:args.p_match,p_action:args.p_action,p_sequence:args.p_sequence??null});

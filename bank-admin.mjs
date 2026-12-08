@@ -1,4 +1,4 @@
-import {mountV62AdminShell} from './admin-shell.mjs?v=1-advanced-1-vip-case-1-exact-v62-1-original-profile-1-original-sections-1-shared-save-1';
+import {mountV62AdminShell} from './admin-shell.mjs?v=1-advanced-1-vip-case-1-exact-v62-1-original-profile-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-status-v62-spec-v62-move-v62';
 export const sections=Object.freeze({all:'Весь банк',gold:'Золото',cases:'Кейсы',bundles:'Наборы'});
 const known=Object.keys(sections);
 const ownerBroker=async(req)=>{
@@ -138,7 +138,7 @@ export function attachBankAdmin(client,{win=window,doc=document,onlineAccount,re
     bank.id='r7vikServerBankStatus';extras.id='r7vikSharedAdminConfig';
     if(dialog.dataset?.adminShell==='v62'){
       if(lastAccount!==get()){lastAccount=get();lastTab='accounts';}
-      mountV62AdminShell(content,{d:doc,account:get,readOverview,initial:lastTab,onSelect:key=>{lastTab=key;}});
+      mountV62AdminShell(content,{d:doc,account:get,readOverview,initial:lastTab,onSelect:key=>{lastTab=key;if(key==='support')queueMicrotask(()=>win.dispatchEvent(new Event('r7vik-support-tab')));}});
     }
     else content.replaceChildren(bank,extras);
     paintBank();void refreshBank();
@@ -160,5 +160,6 @@ export function attachBankAdmin(client,{win=window,doc=document,onlineAccount,re
   }
   void refreshBank();
   void checkOwner();
-  return {refreshBank,checkOwner,clear};
+  return {refreshBank,checkOwner,clear,ownerReady:()=>Boolean(owner)&&owner===get(),
+    openSection:async key=>{await open();if(granted)id('r7vik-v62-adm-tab-'+key)?.click();}};
 }

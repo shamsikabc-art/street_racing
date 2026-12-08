@@ -81,18 +81,26 @@ export function attachStoreEconomy(client,{account,ownerAccess=true,onWallet=()=
   if(!actor){add(host,'p','Войди в онлайн-аккаунт, чтобы купить набор.');return;}
   if(waiting(host,actor,'bundle',note,bundle))return;
   const msg=add(host,'p',note||'Загружаем наборы…');
-  add(host,'p','Наборы за реальные деньги пока недоступны.','v62-admin-guide');
+  msg.setAttribute('role','status');msg.style.cssText='font-size:11px;color:var(--muted);margin-bottom:7px';
   try{
    const r=await call('r7vik_bank_bundle_offer');
    if(!ready(host,actor,stamp))return;
    if(r?.result!=='ready'||!offerOk(r.offer)){msg.textContent=note||issues[r?.result]||'Наборы недоступны.';return;}
-   const q=r.offer, card=add(host,'div','','bundle-card');
+   const q=r.offer, card=add(host,'div','','bundle-card');card.dataset.r7vikBankDesign='';win.r7vikStyleBankDesign?.(card);
    msg.textContent=note||'Покупка за игровое золото. Набор придёт в почту.';
-   add(card,'strong',q.title);add(card,'p',q.description);
-   const desc=[q.cash?money(q.cash):'',q.gold?q.gold+' золота':'',q.vip?q.vip+' VIP':'',q.fuel?q.fuel+' топлива':'',q.rim?rimName(q.rim):''].filter(Boolean).join(' · ');
-   add(card,'p',desc);
+   const heading=add(card,'div');
+   heading.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px';
+   const title=add(heading,'strong');title.style.cssText='font-size:14px;color:var(--gold)';
+   const badge=add(title,'span','','v56-ico v56-ico-bundle v56-ico-section');badge.setAttribute('aria-hidden','true');
+   title.append(' '+q.title);
+   const currency=add(heading,'span','За золото','tag');currency.style.color='var(--gold)';
+   if(q.description)add(card,'p',q.description).style.cssText='font-size:11px;color:var(--muted);margin-bottom:7px';
+   const tags=add(card,'div','','loc-tags');tags.style.marginBottom='9px';
+   const prizes=[q.cash?'💵 +'+money(q.cash):'',q.gold?'🪙 +'+q.gold:'',q.vip?'💎 +'+q.vip+' VIP':'',q.fuel?'⛽ +'+q.fuel:'',q.rim?'🛞 '+rimName(q.rim):''];
+   for(const text of prizes.filter(Boolean))add(tags,'span',text,'tag');
    button(card,'Купить за '+q.price+' 🪙',()=>{if(ready(host,actor,stamp))confirm(host,actor,'bundle',{p_id:q.id,p_revision:q.revision,p_price:q.price},
-    'Купить «'+q.title+'» за '+q.price+' золота? Набор придёт в почту.',bundle);},'btn btn-green btn-sm');
+    'Купить «'+q.title+'» за '+q.price+' золота? Набор придёт в почту.',bundle);},'btn btn-green btn-sm').style.width='100%';
+   add(host,'p','Наборы за реальные деньги пока недоступны.').style.cssText='font-size:11px;color:var(--muted)';
   }catch{if(ready(host,actor,stamp)){msg.textContent=note||'Не удалось загрузить наборы.';button(host,'Обновить',()=>void bundle(host));}}
  }
  async function sale(host,note=''){

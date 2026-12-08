@@ -47,12 +47,29 @@ export function attachVipCase(client,w=window,d=document){
  const id=x=>d.getElementById(x);
  const money=n=>'$'+n.toLocaleString('ru-RU');
  let mounting=null;
+ let countMemo=null;
+ w.r7vikReadBankCounts=async box=>{
+  const owner=get();if(!owner||!box)return;
+  const nodes=[...box.querySelectorAll('[data-r7vik-bank-count]')];
+  if(!nodes.length)return;
+  const request=(name,expected)=>api.call(name).then(x=>x?.result==='ready'&&expected(x.offer)?1:0).catch(()=>null);
+  if(countMemo?.owner!==owner||Date.now()-countMemo?.at>12000){
+   countMemo={owner,at:Date.now(),work:Promise.all([request('r7vik_vip_case_read',offer),
+    request('r7vik_bank_bundle_offer',q=>q?.active===true)])};
+  }
+  const [cases,bundles]=await countMemo.work;
+  if(get()!==owner)return;
+  for(const node of nodes){
+   const count=node.dataset.r7vikBankCount==='cases'?cases:bundles;
+   if(node.isConnected&&count!==null)node.textContent=String(count);
+  }
+ };
  function result(data){
   const modal=id('caseSpinModal'),reels=id('caseReelsContainer'),list=id('caseSpinRewardsList'),close=id('caseSpinCloseBtn');
   if(!modal||!reels||!list||!close)return;
   id('caseSpinTitle').textContent='🎰 VIP-кейс';
   id('caseSpinCostBadge').textContent=data.paid+' VIP';
-  id('caseSpinSub').textContent=data.result==='already_applied'?'Ранее подтверждённый результат. Повторного списания нет.':'Призы зачислены на баланс.';
+  id('caseSpinSub').textContent=data.result==='already_applied'?'Ранее подтверждённый результат. Повторного списания нет.':(data.mail_id?'Выигрыш в игровой почте.':'Призы зачислены на баланс.');
   reels.replaceChildren();
   list.replaceChildren();
   data.prizes.forEach((v,i)=>{
@@ -72,9 +89,13 @@ export function attachVipCase(client,w=window,d=document){
   const owner=get();
   if(!host||mounting?.host===host)return;
   const token={host};mounting=token;
-  host.classList.add('card');host.replaceChildren();
-  add(host,'strong','🎰 Рулетка: VIP-кейс');
-  const status=add(host,'p','Проверяем условия…');status.setAttribute('role','status');
+  host.replaceChildren();
+  const card=add(host,'div');card.className='bundle-card';card.style.borderColor='var(--gold)';card.dataset.r7vikBankDesign='';w.r7vikStyleBankDesign?.(card);
+  const heading=add(card,'div');heading.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px';
+  const title=add(heading,'strong');title.style.cssText='font-size:14px;color:var(--gold)';
+  const badge=add(title,'span');badge.className='v56-ico v56-ico-case v56-ico-section';badge.setAttribute('aria-hidden','true');
+  title.append(' VIP-кейс');
+  const status=add(card,'p','Проверяем условия…');status.setAttribute('role','status');status.style.cssText='font-size:11px;color:var(--muted);margin-bottom:7px';
   const active=()=>host.isConnected&&get()===owner&&mounting===token;
   if(!owner){status.textContent='Войди через Google, чтобы открыть VIP-кейс.';return;}
   let x=api.pending(owner);
@@ -85,10 +106,22 @@ export function attachVipCase(client,w=window,d=document){
    }
    if(!active())return;
    if(!x){status.textContent='VIP-кейс пока закрыт.';return;}
-   status.textContent=ticket(x)?'Можно восстановить результат без повторного списания.':
-     x.reels+' барабан(а) за '+x.price+' VIP. На каждом: '+money(x.cash_small)+' ('+(100-x.chance)+'%) или '+money(x.cash_large)+' ('+x.chance+'%).';
-   const button=add(host,'button',ticket(x)?'Проверить прошлое открытие':'Открыть за '+x.price+' VIP');
-   button.type='button';button.className='btn btn-primary btn-sm';
+   status.textContent=ticket(x)?'Можно восстановить результат без повторного списания.':'Призы на каждом барабане:';
+   if(!ticket(x)){
+    const count=add(heading,'span');count.className='tag';count.style.color='var(--nitro)';
+    const dial=add(count,'span');dial.className='v56-ico v56-ico-roulette';dial.setAttribute('aria-hidden','true');
+    count.append(' '+x.reels+(x.reels===1?' награда':' награды'));
+    const tags=add(card,'div');tags.className='loc-tags';tags.style.marginBottom='8px';
+    for(const [amount,chance] of [[x.cash_small,100-x.chance],[x.cash_large,x.chance]]){
+     const prize=add(tags,'span','💵 '+money(amount)+' ('+chance+'%)');prize.className='tag';prize.style.color='var(--green)';
+    }
+   }
+   const button=add(card,'button',ticket(x)?'Проверить прошлое открытие':'Открыть кейс за '+x.price+' 💎');
+   button.type='button';button.className='btn btn-primary btn-sm';button.style.width='100%';
+   if(!ticket(x)){
+    const bIcon=d.createElement('span');bIcon.className='v56-ico v56-ico-case v56-ico-section';bIcon.setAttribute('aria-hidden','true');
+    button.prepend(bIcon,' ');
+   }
    button.addEventListener('click',async()=>{
     if(!active()||button.disabled)return;
     const pending=api.pending(owner);
@@ -97,7 +130,9 @@ export function attachVipCase(client,w=window,d=document){
     try{
      const data=await api.spin(pending??x,owner);
      if(get()!==owner)return;
-     if(['spun','already_applied'].includes(data.result)){result(data);return;}
+     if(['spun','already_applied'].includes(data.result)){if(data.mail_id)void w.r7vikRefreshServerMail?.(true);if(typeof w.r7vikShowOriginalVipReels==='function')w.r7vikShowOriginalVipReels(data,offer(x)?x:null,owner);
+      else result(data);
+      return;}
      if(!active())return;
      status.textContent=({unavailable:'Кейс сейчас закрыт.',price_changed:'Цена или призы изменились. Обнови условия.',choose_starter:'Сначала выбери стартовую машину.',insufficient_vip:'Не хватает VIP.',cash_limit:'Достигнут лимит наличных.'})[data.result]||'Открытие не подтверждено.';
      button.replaceWith(Object.assign(d.createElement('button'),{type:'button',className:'btn btn-secondary btn-sm',textContent:'Обновить условия',onclick:()=>{mounting=null;void mount(host);}}));

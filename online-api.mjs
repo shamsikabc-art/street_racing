@@ -43,12 +43,12 @@ export function makeOnlineApi(client,redirect){
   async exchange(code){await dataOf(client.auth.exchangeCodeForSession(code));},
   async user(){return (await dataOf(client.auth.getUser()))?.user??null;},
   async state(){
-   const [profile,wallet,starter,progress,purchases]=await Promise.all([
+   const [profile,wallet,starter,progress,purchases,awards]=await Promise.all([
     own('r7vik_profiles','nickname'),own('r7vik_wallets','cash,gold,vip'),own('r7vik_starters','car_id'),
-    own('r7vik_progress','respect'),dataOf(client.from('r7vik_car_purchases').select('car_id'))
+    own('r7vik_progress','respect'),dataOf(client.from('r7vik_car_purchases').select('car_id')),dataOf(client.rpc('r7vik_garage_awarded_cars'))
    ]);
    if(starter&&!permitted.has(starter.car_id))throw new Error('Сервер вернул неизвестную машину.');
-   return {profile,wallet,starter:starter?.car_id??null,respect:progress?.respect??0,purchased:(purchases||[]).map(r=>r.car_id)};
+   return {profile,wallet,starter:starter?.car_id??null,respect:progress?.respect??0,purchased:[...new Set([...(purchases||[]).map(r=>r.car_id),...(awards||[]).filter(id=>/^[a-z0-9_]{2,64}$/.test(id))])]};
   },
   async createProfile(nick){return dataOf(client.rpc('r7vik_create_profile',{p_nickname:nicknameInput(nick)}));},
   async claim(car){

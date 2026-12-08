@@ -14,6 +14,14 @@ const families=Object.freeze({
 });
 const captions=Object.freeze({
  subStreet:['Гонки: вкладка Улица 402 м','raceTabStreet','.sub-label'],
+ subArena:['Гонки: вкладка Арена','raceTabArena','.sub-label'],
+ subTourn:['Гонки: вкладка Турниры','raceTabTourn','.sub-label'],
+ subParts:['Тюнинг: вкладка Запчасти','subTabParts','.sub-label'],
+ subColors:['Тюнинг: вкладка Цвет','subTabColors','.sub-label'],
+ subRims:['Тюнинг: вкладка Диски','subTabRims','.sub-label'],
+ btnSettings:['Гараж: кнопка Настройки','btnSettings','.sub-label'],
+ btnSupport:['Гараж: кнопка Поддержка','btnSupport','.sub-label'],
+ btnLogout:['Гараж: кнопка Выйти','btnLogout','.sub-label'],
  navGarage:['Нижнее меню: гараж','navBtnGarage'],
  navRace:['Нижнее меню: гонки','navBtnRace'],
  navTuning:['Нижнее меню: тюнинг','navBtnTuning'],
@@ -63,7 +71,7 @@ export function attachV62VisualOptions(client,w=window,d=document){
   for(const [key,[,id,selector='.nav-label']] of Object.entries(captions)){
    const root=d.getElementById(id);
    const target=root?.querySelector(selector);
-   const previous=labelState.get(key),v=slots['label.'+key];
+   const previous=labelState.get(key),v=w.r7vikSharedDesignValue?.('btnText.'+key,null)==null?slots['label.'+key]:null;
    if(previous&&(previous.target!==target||!v)){
     if(previous.target.textContent===previous.applied)previous.target.textContent=previous.base;
     labelState.delete(key);

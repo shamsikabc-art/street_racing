@@ -70,6 +70,7 @@ export function mountRaceSettings(client,d=document,w=window) {
       throw Error('Фон слишком большой. Попробуй изображение меньшего размера.');
     }finally{URL.revokeObjectURL(url);}
   }
+  w.r7vikPackRouteBackground=upload;
   async function renderAdmin(){
     const node=d.getElementById('r7vikSharedAdminConfig');if(!node)return;
     const slot=(name)=>d.getElementById('r7vikAdminSlot-'+name)||node;
@@ -152,6 +153,7 @@ export function mountRaceSettings(client,d=document,w=window) {
     }
   }
   w.addEventListener('r7vik-admin-open',()=>void renderAdmin());
+  w.addEventListener('r7vik-route-added',()=>void renderAdmin());
   w.addEventListener('r7vik-race-settings-view',()=>void refresh());
   w.addEventListener('online',()=>void refresh());
   w.setInterval(()=>{if(d.visibilityState==='visible'&&w.r7vikArenaAccount?.())void refresh();},15000);

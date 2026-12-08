@@ -26,9 +26,9 @@ export function createCups(request,{session,storage,uuid=()=>globalThis.crypto.r
   last=clock();
   const task=(async()=>{
    try{
-    const x=await request('r7vik_cup_state_v62');
+    const x=await request('r7vik_cup_state_v62_wide');
     if(reset()!==who||epoch!==version)return;
-    if(x?.enabled===true&&Array.isArray(x.events)&&x.events.length>=8&&x.events.length<=32&&x.events.every(t=>eventId.test(t.id))&&Array.isArray(x.trophies))snapshot=x;
+    if(x?.enabled===true&&Array.isArray(x.events)&&x.events.length>=8&&x.events.length<=36&&x.events.every(t=>eventId.test(t.id))&&Array.isArray(x.trophies))snapshot=x;
     else if(x?.enabled===false)snapshot=x;else snapshot=null;
    }catch{if(reset()===who&&epoch===version)snapshot=null;}
    finally{if(reset()===who&&epoch===version)onView();}
@@ -62,12 +62,13 @@ export function createCups(request,{session,storage,uuid=()=>globalThis.crypto.r
    if(reset()!==who)return;
    if(committed.has(data?.result)&&validWallet(data.wallet)){
     ++epoch;onWallet(who,data.wallet);
+    if(data.mail_id)void globalThis.r7vikRefreshServerMail?.(true);
     await refresh(true);
     if(reset()!==who)return;
     return {good:true,data,message:data.result==='joined'?'Ты в турнире.':data.result==='already_joined'?'Ты уже в турнире.':
-      data.result==='already_claimed'?'Награда уже получена.':'#'+data.place+' место: $'+data.cash+' · '+data.gold+' золота · '+data.vip+' VIP.'};
+      data.mail_id?'Приз турнира в игровой почте.':data.result==='already_claimed'?'Награда уже получена.':data.score===0&&data.place===101?'Бонус новичка: 1 VIP.':'#'+data.place+' место: $'+data.cash+' · '+data.gold+' золота · '+data.vip+' VIP.'};
    }
-   return {message:message(data?.result)};
+   return {message:data?.result==='not_ranked'&&ev.scoring==='wins'?'Нет зачётных побед.':message(data?.result)};
   }catch{return reset()===who?{message:'Ответ не получен. Можно повторить запрос без двойного списания или награды.'}:undefined;}
   finally{if(reset()===who)mutating=false;}
  }

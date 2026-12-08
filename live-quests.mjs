@@ -19,11 +19,11 @@ function add(doc,to,tag,cls='',text=''){
  const e=doc.createElement(tag);e.className=cls;e.textContent=text;to.append(e);return e;
 }
 export function attachLiveQuests(client,{account,canRead=()=>true,onState=()=>{},refresh=async()=>{},notify=()=>{},unlockLabel=k=>k,doc=document,win=window}){
- let owner=null,data=null,flight=null,last=0,acting=false,lastError=false,epoch=0;
+ let owner=null,data=null,flight=null,last=0,acting=false,lastError=false,epoch=0,walletPending=null;
  const attached=new Map();
  function align(){
   const actual=account();
-  if(actual!==owner){owner=actual;epoch++;data=null;flight=null;last=0;lastError=false;acting=false;}
+  if(actual!==owner){owner=actual;epoch++;data=null;flight=null;last=0;lastError=false;acting=false;walletPending=null;}
   return owner;
  }
  function slots(){
@@ -31,6 +31,14 @@ export function attachLiveQuests(client,{account,canRead=()=>true,onState=()=>{}
    if(!el.isConnected)attached.delete(el);
    else draw(el,kind);
   }
+ }
+ async function reconcile(who,cycle){
+  const marker=walletPending;
+  if(!marker||align()!==who||epoch!==cycle)return;
+  try{
+   await refresh(who);
+   if(align()===who&&epoch===cycle&&walletPending===marker)walletPending=null;
+  }catch{}
  }
  async function load(force=false){
   const who=align(), cycle=epoch;
@@ -45,6 +53,7 @@ export function attachLiveQuests(client,{account,canRead=()=>true,onState=()=>{}
     if(align()!==who||epoch!==cycle)return;
     if(reply.error||!validData(reply.data))throw Error();
     data=reply.data;lastError=false;onState(who,data.unlocks);slots();
+    await reconcile(who,cycle);
    }catch{
     if(align()===who&&epoch===cycle){lastError=true;slots();}
    }finally{if(flight===active)flight=null;}
@@ -65,6 +74,8 @@ export function attachLiveQuests(client,{account,canRead=()=>true,onState=()=>{}
   }
   const who=owner,cycle=epoch;
   if(kind==='story'){
+   if(Number.isSafeInteger(data.contractRefresh)&&data.contractRefresh>=0)
+    el.dataset.contractRefresh=String(data.contractRefresh);
    const label=el.parentElement?.querySelector('[data-r7vik-story-stage]');
    if(label){const stages=3+Math.ceil(Math.max(0,data.storyTotal-10)/3), done=data.storyClaimed;label.textContent='Этап '+Math.min(stages,done<6?1+Math.floor(done/3):done<10?3:4+Math.floor((done-10)/3))+'/'+stages;}
   }else{
@@ -101,6 +112,7 @@ export function attachLiveQuests(client,{account,canRead=()=>true,onState=()=>{}
    button.onclick=async()=>{
     if(!el.isConnected||align()!==who||epoch!==cycle||acting||button.disabled)return;
     button.disabled=true;acting=true;
+    if(action==='claim')walletPending={};
     try{
      const reply=await client.rpc('r7vik_live_quest_action_v2',{p_id:q.id,p_action:action,p_period:period,p_revision:q.revision});
      if(align()!==who||epoch!==cycle)return;
@@ -108,7 +120,7 @@ export function attachLiveQuests(client,{account,canRead=()=>true,onState=()=>{}
      if(reply.error||!['accepted','claimed','already_claimed','fuel_capacity','terms_changed'].includes(result))throw Error();
      if(result==='terms_changed')notify('Условия задания обновились. Проверь новую карточку.');
      else if(result==='fuel_capacity')notify('В баке нет места для награды. Забери её после заезда.');
-     else if(result==='claimed'||result==='already_claimed'){if(result==='claimed')notify('🎁 Награда получена!');void Promise.resolve(refresh(who)).catch(()=>{});}
+     else if(result==='claimed'||result==='already_claimed'){if(result==='claimed')notify('🎁 Награда получена!');await reconcile(who,cycle);}
      else notify('📋 Задание принято!');
     }catch{if(align()===who&&epoch===cycle)notify('Сервер не подтвердил действие. Проверь прогресс.');}
     finally{if(align()===who&&epoch===cycle){acting=false;await flight;if(align()===who&&epoch===cycle){last=0;await load(true);slots();}}}

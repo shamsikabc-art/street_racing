@@ -1,6 +1,6 @@
 const titles={street:'Выиграй 8 уличных гонок',arena:'Выиграй 4 гонки со случайным подбором'};
 export function mountWeeklyQuests(client,w=window,d=document){
- const roots=new Set();let pending=null,writing=false,epoch=0;
+ const roots=new Set();let pending=null,writing=false,epoch=0,walletPending=null;
  const account=()=>w.r7vikBankAdminAccount?.();
  const el=(p,t,v)=>{const n=d.createElement(t);if(v)n.textContent=v;p.appendChild(n);return n;};
  async function request(args={}){
@@ -50,25 +50,40 @@ export function mountWeeklyQuests(client,w=window,d=document){
    button(node,'Обновить',()=>void refresh());
   }
  }
+ async function reconcile(who){
+  const marker=walletPending;
+  if(marker?.who!==who||account()!==who)return;
+  try{
+   const x=await w.r7vikOnlineApi.state();
+   if(walletPending!==marker||account()!==who||!Number.isSafeInteger(x.wallet?.gold)||!Number.isSafeInteger(x.wallet?.vip))return;
+   w.r7vikArenaWallet?.(who,x.wallet);
+   if(walletPending===marker)walletPending=null;
+  }catch{}
+ }
  async function refresh(){
   const who=account();if(!who||writing||!active().length)return;
   if(pending?.who===who)return pending.task;
   const token=++epoch;
-  const task=request().then(data=>{if(token===epoch&&who===account()&&!writing)for(const e of active())draw(e,data);})
+  const task=request().then(async data=>{
+    if(token!==epoch||who!==account()||writing)return;
+    await reconcile(who);
+    if(token===epoch&&who===account()&&!writing)for(const e of active())draw(e,data);
+   })
     .catch(()=>{if(token===epoch&&who===account()&&!writing)error('Недельные задания: нет связи с сервером.');})
     .finally(()=>{if(pending?.task===task)pending=null;});
   pending={who,task};return task;
  }
  async function claim(id,period){
   const who=account();if(!who||writing)return;
-  writing=true;++epoch;pending=null;
+  writing=true;++epoch;pending=null;walletPending={who};
   for(const node of active())for(const b of node.querySelectorAll('button'))b.disabled=true;
   try{
    const data=await request({p_quest:id,p_period:period});
    if(account()!==who)return;
+   await reconcile(who);
+   if(account()!==who)return;
    writing=false;
    for(const node of active())draw(node,data);
-   try{const x=await w.r7vikOnlineApi.state();if(account()===who&&x.wallet)w.r7vikArenaWallet?.(who,x.wallet);}catch{}
    if(data.paid&&account()===who)w.showToast?.('+3 золота за недельное задание');
   }catch{if(account()===who)error('Награда не подтверждена. Обнови прогресс и попробуй снова.');}
   finally{writing=false;}

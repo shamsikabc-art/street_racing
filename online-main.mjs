@@ -1,40 +1,52 @@
+import {attachSystemSafety} from './system-safety.mjs?v=1-rules-apply-v62-qa-sim-v62';
+import {attachOwnUnlocks} from './owner-unlocks.mjs?v=1';
 import {attachV62RaceSpeed} from './race-speed.mjs?v=1-shared-save-1';
-import {attachV62Bodies} from './car-bodies.mjs?v=1';
-import {attachV62VisualOptions} from './visual-options.mjs?v=1-shared-save-1';
-import {attachV62Masks} from './car-masks.mjs?v=1-bodies-1';
-import {attachV62Support} from './support.mjs?v=1';
-import {attachV62Mail} from './mail.mjs?v=2-bundle-rim';
-import {attachV62Accounts} from './v62-accounts.mjs?v=1-original-profile-1';
+import {attachV62Bodies} from './car-bodies.mjs?v=1-wheel-layout-2-add-cars-v62';
+import {attachV62VisualOptions} from './visual-options.mjs?v=1-shared-save-1-parity-captions-1-controls-v62';
+import {attachV62Masks} from './car-masks.mjs?v=1-bodies-1-add-cars-v62';
+import {attachV62Support} from './support.mjs?v=1-inbox-v62';
+import {attachV62Mail} from './mail.mjs?v=2-bundle-rim-reward-mail-v62-cup-car-v62';
+import {attachV62Accounts} from './v62-accounts.mjs?v=2-owner-shared-tank-unlocks-v62-car-grant-v62-contract-refresh-v62-reset-preview-v62-reset-contract-v1';
 import {attachV62Diagnostics} from './diagnostics.mjs?v=1';
-import {attachBankAdmin} from './bank-admin.mjs?v=owner-google-1-v62-admin-advanced-1-vip-case-1-exact-v62-1-original-profile-shell-1-original-sections-1-shared-save-1';
-import {makeCheckpointSync} from './checkpoint.mjs';
+import {attachBankAdmin} from './bank-admin.mjs?v=owner-google-1-v62-admin-advanced-1-vip-case-1-exact-v62-1-original-profile-shell-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-controls-v62-status-v62-spec-v62-inbox-v62-move-v62';
+import {makeCheckpointSync} from './checkpoint.mjs?v=resume-1-reset-contract-v1';
 import {createCloudQuestUI,mountQuestAdmin} from './quest-controls.mjs?v=1-v62-admin-shared-save-1';
 import {accountKeys,bindGoogle,googleMarker,googleReturnState,liveAuthOptions,useClosedAuth,wantsResume} from './closed-auth.mjs?v=1';
-import {mountResponsiveArena} from './arena-responsive.mjs';
-import {mountOnlineArena} from './arena-client.mjs?v=arena-gold-2-district-1-dakar-1-meter-1-cup-1-arena-prize-1-v62-race';
-import {attachV62CustomCups} from './custom-cups.mjs?v=1';
-import {createCups} from './cups.mjs?v=1-custom-feed-1';
+import {mountResponsiveArena} from './arena-responsive.mjs?v=rules-v62';
+import {mountOnlineArena} from './arena-client.mjs?v=arena-gold-2-district-1-dakar-1-meter-1-cup-1-arena-prize-1-v62-race-cup-wins-unlimited-v62-track-pool-v62';
+import {attachV62CustomCups} from './custom-cups.mjs?v=1-cup-editor-v62-cup-visibility-v62-cup-dates-v62-cup-eligibility-v62-cup-car-v62-cup-create-options-v62-cup-cross-week-v62';
+import {createCups} from './cups.mjs?v=1-custom-feed-1-cup-wins-unlimited-v62-reward-mail-v62-cup-cross-week-v62';
 import {attachV62FuelAdmin} from './fuel-admin.mjs?v=1-original-sections-1-shared-save-1';
 import {makeFuelApi} from './fuel-api.mjs?v=1-pack-admin';
-import {makeSharedTank,makeMeteredStreet,fuelMessage} from './online-tank.mjs?v=1-pack-admin';
-import {createDakarTransport} from './dakar.mjs?v=1';
-import {makeOnlineApi} from './online-api.mjs';
+import {makeSharedTank,makeMeteredStreet,fuelMessage} from './online-tank.mjs?v=1-pack-admin-garage-car-1-add-routes-v62-street-availability-v62';
+import {createDakarTransport} from './dakar.mjs?v=1-add-routes-v62-stage-availability-v62';
+import {makeOnlineApi} from './online-api.mjs?v=cup-car-v62';
 import {attachArenaBoard} from './arena-board.mjs?v=1';
-import {attachStreetParts} from './street-parts.mjs?v=1';
+import {attachStreetParts} from './street-parts.mjs?v=1-parity-parts-1-arena-garage-1';
 import {createBankExchange} from './bank-exchange.mjs?v=1';
-import {attachVipCase} from './vip-case.mjs?v=1-original-sections-1-shared-save-1';
-import {attachStoreEconomy} from './store-economy.mjs?v=1';
+import {attachVipCase} from './vip-case.mjs?v=1-original-sections-1-shared-save-1-bank-v62-original-original-bg-reward-mail-v62';
+import {attachStoreEconomy} from './store-economy.mjs?v=1-bank-v62-original-original-bg';
 import {attachStyle} from './style-v62.mjs?v=1';
-import {attachLiveQuests,attachLiveQuestAdmin} from './live-quests.mjs?v=live-quests-2';
+import {attachLiveQuests,attachLiveQuestAdmin} from './live-quests.mjs?v=live-quests-2-quest-reconcile-v62-contract-refresh-v62';
 import {attachDaily} from './daily-v62.mjs?v=daily-v62-1';
-import {mountWeeklyQuests} from './weekly.mjs?v=weekly-1';
+import {mountWeeklyQuests} from './weekly.mjs?v=weekly-1-quest-reconcile-v62';
 import {attachSharedTuning} from './tuning.mjs?v=shared-tuning1-v62-admin-shared-save-1';
-import {attachCashPromo} from './promo.mjs?v=promo-1-v62-admin';
-import {attachDesignControls} from './design.mjs?v=design-1-v62-admin-shared-save-1';
-import {attachSharedCatalog} from './catalog.mjs?v=catalog-1-v62-admin-shared-save-1';
+import {attachCashPromo} from './promo.mjs?v=promo-1-v62-admin-reward-mail-v62';
+import {attachDesignControls} from './design.mjs?v=design-1-v62-admin-shared-save-1-v62-audio-1-original-bg-controls-v62';
+import {attachSharedCatalog} from './catalog.mjs?v=catalog-1-v62-admin-shared-save-1-filters-v62-add-cars-v62-status-v62-spec-v62-move-v62-car-retirement-v62';
 import {makeWorldChatApi} from './world-chat.mjs?v=world-chat-1';
-import {mountRaceSettings} from './race-settings.mjs?v=shared-1-dakar-scene-1-v62-admin-shared-save-1';
+import {mountRaceSettings} from './race-settings.mjs?v=shared-1-dakar-scene-1-v62-admin-shared-save-1-add-routes-v62';
 import {attachRecoveryUI} from './recovery-ui.mjs?v=code-1';
+import {attachEconomy} from './economy.mjs?v=1';
+import {attachStreetRules} from './street-rules.mjs?v=1-add-routes-v62-street-availability-v62';
+import {attachV62Audio} from './sounds.mjs?v=1-custom-audio-v62-effects-v62';
+import {attachV62Wheels} from './car-wheels.mjs?v=1-add-cars-v62';
+import {attachNewRoutes} from './new-routes.mjs?v=1-dakar-editor-v62';
+import {attachNewCars} from './new-cars.mjs?v=1-spec-v62-move-v62';
+import {attachCustomAudio} from './custom-audio.mjs?v=car-engine-v62';
+import {attachCarAudio} from './car-audio.mjs?v=1';
+import {attachTrackPool} from './track-pool.mjs?v=1';
+import {attachDakarAvailability} from './dakar-availability.mjs?v=1-dakar-editor-v62';
 const policy=Object.freeze({direct:false,password:window.R7VIK_RECOVERY_ACCOUNTS===true});
 const returned=googleReturnState(location,sessionStorage);
 if(window.isSecureContext && globalThis.supabase?.createClient){
@@ -60,14 +72,16 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
     onWallet:(account,w)=>window.r7vikCloudQuestWallet?.(account,w)
   });
   if(true)attachV62Bodies(client);
+  attachV62Wheels(client);
   if(true)attachV62Masks(client);
   attachV62Support(client);
   attachV62Accounts(client);
+  attachOwnUnlocks(client);
   window.addEventListener('r7vik-player-resources-updated',()=>{
    const account=window.r7vikBankAdminAccount?.();
    if(account)void api.state().then(data=>window.r7vikRefreshOwnResources?.(account,data)).catch(()=>{});
   });
-  attachV62Diagnostics(client);
+  attachSystemSafety(client);
   // The balances and purchased cars are server-owned, not part of a client checkpoint.
   let ownRefresh=null,lastOwnRefresh=0;
   const refreshOwn=()=>{
@@ -96,6 +110,9 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
     window.setInterval(()=>{if(!document.hidden)void tank.refresh();},20000);
   }
   const onFuel=needed=>window.showFuelAttendantHint?.(needed);
+  window.addEventListener('r7vik-player-resources-updated',()=>{
+   if(tank&&!document.hidden&&window.r7vikCanRefreshOwnResources?.())void tank.refresh(true);
+  });
   const fuelView=data=>{
    if(tank&&Number.isInteger(data.fuel))tank.observe(tankOwner(),data.fuel);
   };
@@ -138,7 +155,11 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
     rimName:id=>window.r7vikTuningItemName?.('rim',id)||id
   });
   attachDesignControls(client);
+  attachCustomAudio(client);
+  attachCarAudio(client);
+  attachV62Audio(client);
   attachV62VisualOptions(client);
+  if(!policy.direct)attachNewCars(client);
   attachSharedCatalog(client);
   window.r7vikWorldChat=makeWorldChatApi(client);
   window.r7vikServerBankAdmin=attachBankAdmin(client,{onlineAccount:()=>window.r7vikBankAdminAccount?.(),readOverview:()=>api.state(),ownerAccess:!policy.direct});
@@ -147,6 +168,8 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
   attachV62RaceSpeed(client);
   attachV62CustomCups(client);
   attachV62FuelAdmin(client);
+  if(!policy.direct){attachStreetRules(client);attachNewRoutes(client);attachTrackPool(client);attachDakarAvailability(client);}
+  if(!policy.direct)attachEconomy(client);
   if(endpoint.checkpointEnabled===true){
     const warnings=new Set();
     const checkpoint=makeCheckpointSync(client,localStorage,{warning:kind=>{
@@ -157,7 +180,11 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
       window.showToast?.(text);
     }});
     window.r7vikCheckpoint=checkpoint;
-    window.addEventListener('online',()=>void checkpoint.reconnect(window.r7vikArenaAccount?.()));
+    const retryCheckpoint=()=>{if(navigator.onLine!==false)void checkpoint.reconnect(window.r7vikArenaAccount?.());};
+    window.addEventListener('online',retryCheckpoint);
+    window.addEventListener('focus',retryCheckpoint);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')retryCheckpoint();});
+    window.setInterval(()=>{if(document.visibilityState==='visible')retryCheckpoint();},30000);
     window.addEventListener('pagehide',()=>void checkpoint.flush(window.r7vikArenaAccount?.()));
   }
   if(endpoint.arenaQuestEnabled===true){
@@ -188,7 +215,7 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
     fuelView(data);
     const key=data.match&&tankOwner()+':'+data.match;
     if(data.outcome==='live'&&key&&key!==lastArenaTank){lastArenaTank=key;void tank.refresh(true);}
-  },onClose:()=>window.r7vikReturnToRaces?.("arena"),selectedCar:()=>window.r7vikArenaStarter(),onReward:async()=>{
+  },onClose:()=>window.r7vikReturnToRaces?.("arena"),selectedCar:()=>window.r7vikArenaGarageCar(),selectedAuto:car=>window.r7vikArenaSelectedAuto(car),onReward:async()=>{
     const account=window.r7vikArenaAccount();
     const snapshot=await api.state();
     if(snapshot.wallet)window.r7vikArenaWallet(account,snapshot.wallet);
@@ -208,7 +235,7 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
      },background:()=>window.r7vikOnlineStreetBackground?.(streetDistrict),onClose:()=>window.r7vikReturnToRaces?.('street'),selectedCar:(districtId=streetDistrict)=>{
        const car=window.r7vikStreetCar?.(districtId);
        if(car){
-        if(streetFuel&&!streetFuel.start(districtId))return null;
+        if(streetFuel&&!streetFuel.start(districtId,car))return null;
         streetDistrict=districtId;
         streetAccount=window.r7vikArenaAccount();
         const title=document.getElementById('r7street-title');
@@ -268,6 +295,7 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
      })();
      inflight=task;try{await task;}finally{if(inflight===task)inflight=null;}
     };
+    window.setInterval(()=>{if(document.visibilityState==="visible"&&window.r7vikLiveDakarTab?.())void window.r7vikDakarRefresh();},15000);
     const dakar=mountOnlineArena({
      prefix:'r7dakar',rpc:t.rpc,onFuel,
      selectedCar:(requested=stage)=>{

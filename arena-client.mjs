@@ -64,7 +64,7 @@ export function mountOnlineArena({rpc,selectedCar,visuals,background=()=>null,on
  const e=id=>d.getElementById(id);
  const dakar=prefix==='r7dakar',street=prefix==='r7street',cup=prefix==='r7cup',solo=street||dakar||cup;
  const root=e(prefix),canvas=e(prefix+'-map'),status=e(prefix+'-status');
- let phase='lobby', ticker=null, opening=false, trackSrc='', trackArt=null, fuelNeeded=0;
+ let phase='lobby',ticker=null,opening=false,trackSrc='',trackArt=null,fuelNeeded=0,streetArtMatch=null;
  const shownRewards=new Set();
  const findLabel=e(prefix+'-find').textContent||'Ещё заезд';
  const controller=makeArenaController(rpc,render,{onError:()=>{
@@ -91,7 +91,7 @@ export function mountOnlineArena({rpc,selectedCar,visuals,background=()=>null,on
   else if(phase==='result'){
    status.textContent=data.outcome==='finish'?(data.winner==='me'?'Победа!':'Соперник победил.'):data.outcome==='tie'?'Ничья.':'Заезд завершён без результата.';
    if(data.outcome==='unavailable')status.textContent=data.message||'Заезд недоступен.';
-   if(cup&&data.outcome==='finish')status.textContent='Финиш: '+(data.finish_ms/1000).toFixed(2)+' с. Результат сохранён.';
+   if(cup&&data.outcome==='finish'&&data.scoring!=='wins')status.textContent='Финиш: '+(data.finish_ms/1000).toFixed(2)+' с. Результат сохранён.';
    if(dakar&&data.outcome==='finish'){
     const r=data.reward||{};
     const parts=[r.cash?'$'+r.cash:'',r.respect?r.respect+' Респекта':'',r.gold?r.gold+' золота':'',r.vip?r.vip+' VIP':''].filter(Boolean);
@@ -128,7 +128,9 @@ export function mountOnlineArena({rpc,selectedCar,visuals,background=()=>null,on
   const ctx=canvas.getContext('2d');
   if(ctx){
    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#151923';ctx.fillRect(0,0,canvas.width,canvas.height);
-   const src=solo&&background();
+   const frozen=street&&data.match&&data.match===streetArtMatch;
+   const src=frozen?trackSrc:solo&&background();
+   if(street)streetArtMatch=data.match||null;
    if(src!==trackSrc){trackSrc=src;trackArt=null;if(src && w.Image){trackArt=new w.Image();trackArt.src=src;}}
    if(trackArt?.complete&&trackArt.naturalWidth){
     const scale=Math.max(canvas.width/trackArt.naturalWidth,canvas.height/trackArt.naturalHeight);

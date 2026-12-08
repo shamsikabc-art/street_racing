@@ -182,6 +182,7 @@ export function attachV62Masks(client,w=window,d=document){
  d.getElementById('r7vikServerAdmin')?.addEventListener('close',()=>{admission++;w.r7vikCloseVerifiedMask?.();});
  w.r7vikSharedMask=get;
  w.addEventListener('r7vik-admin-open',()=>void panel());
+ w.addEventListener('r7vik-car-created',()=>void panel());
  w.addEventListener('r7vik-design-refresh',()=>void read(true));
  w.addEventListener('online',()=>void read(true));
  w.setInterval(()=>{if(d.visibilityState==='visible'&&account())void read();},15000);

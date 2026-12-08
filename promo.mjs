@@ -12,18 +12,22 @@ export function attachCashPromo(client,w=window,d=document){
  const adjust=(p)=>rpc('r7vik_cash_promo_admin',p);
  w.r7vikRedeemOnlinePromo=async()=>{
   const input=d.getElementById('promoCodeInput'),who=account(),code=input?.value.trim().toUpperCase();
-  if(!who)return w.showToast?.('Войди через Google, чтобы активировать промокод.');
+  if(!who)return w.showToast?.('Войди в онлайн-аккаунт, чтобы активировать промокод.');
   if(!code||redeeming)return;
   redeeming=true;
   try{
    const result=await rpc('r7vik_cash_promo_redeem',{p_code:code});
    if(account()!==who)return;
-   if(result?.result==='redeemed'){
+   if(result?.result==='mailed'){
+    input.value='';void w.r7vikRefreshServerMail?.(true);
+    w.showToast?.('Промокод активирован. Награда в игровой почте.');
+   }else if(result?.result==='redeemed'){
     input.value='';w.r7vikPromoConfirmed?.(who,result.cash);
     w.showToast?.('Промокод активирован: +$'+Number(result.amount).toLocaleString('ru-RU'));
    }else if(result?.result==='already'){
     try{const x=await w.r7vikOnlineApi.state();if(account()===who&&x.wallet)w.r7vikPromoConfirmed?.(who,x.wallet.cash);}catch{}
-    w.showToast?.('Этот промокод уже активирован.');
+    if(result.mail_id)void w.r7vikRefreshServerMail?.(true);
+    w.showToast?.(result.mail_id?'Этот промокод уже активирован. Проверь награду в почте.':'Этот промокод уже активирован.');
    }else if(result?.result==='later')w.showToast?.('Слишком много попыток. Попробуй через минуту.');
    else w.showToast?.('Промокод не найден или больше не действует.');
   }catch{w.showToast?.('Сервер не подтвердил активацию. Попробуй снова.');}
@@ -45,7 +49,7 @@ export function attachCashPromo(client,w=window,d=document){
    if(min!==undefined){f.min=String(min);f.max=String(max);f.step='1';}
    return f;
   };
-  const code=input('Код','text');code.maxLength=32;code.pattern='[A-Za-z0-9-]{8,32}';code.autocomplete='off';
+  const code=input('Код','text');code.maxLength=32;code.pattern='[A-Za-z0-9\\x2d]{8,32}';code.autocomplete='off';
   const g=btn(form,'Сгенерировать');
   g.addEventListener('click',()=>{code.value='7VIK-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();});
   const cash=input('Наличка','number',1,1000000),max=input('Лимит активаций','number',1,100000);
