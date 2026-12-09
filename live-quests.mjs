@@ -157,90 +157,159 @@ export function attachLiveQuests(client,{account,canRead=()=>true,onState=()=>{}
 
 export function attachLiveQuestAdmin(client,{account,doc=document,win=window,uuid=()=>crypto.randomUUID()}){
  const byId=id=>doc.getElementById('r7vik-v62-reference-'+id);
+ const dailyConditions={race_any:'Любые заезды',race_arena:'Заезды на арене',win_street:'Победы на улице',
+  win_arena:'Победы на арене',tune_part:'Установка запчастей',style_car:'Покраска / диски',buy_fuel:'Покупка бензина'};
+ const dailyRewards={cash:'💵 Наличные ($)',gold:'🪙 Золото',fuel:'⛽ Топливо',rep:'★ Респект'};
+ const authDailyRewards=new Set(['cash','fuel','rep']);
+ const storyStyle='display:flex;justify-content:space-between;align-items:center;background:#0b0d12;padding:5px 7px;border-radius:6px;margin-bottom:4px;font-size:11px;';
+ const rowBase='background:#151923;border:1px solid var(--border);color:#fff;padding:4px;border-radius:6px;min-width:0;';
+ const opt=(el,key,label)=>{const n=add(doc,el,'option','',label);n.value=key;return n;};
+ function fillDaily(el,opts,value){
+  el.replaceChildren();
+  for(const [key,name] of Object.entries(opts)){
+   const option=opt(el,key,name);
+   if(opts===dailyRewards&&key==='gold'){option.disabled=true;option.title='Золото не выдаётся за ежедневные задания.';}
+  }
+  el.value=value;
+ }
  function mount(section){
   const story=section==='story', key=story?'quests':'daily';
-  const panel=doc.getElementById('r7vik-v62-adm-'+key);
+  const panel=doc.getElementById('r7vik-v62-adm-'+key),owner=account();
+  const prefix=story?'newQuest':'newDaily';
   const fields=(story?['Title','Type','Target','RewType','RewAmt','Unlock']:['Title','Type','Target','RewType','RewAmt'])
-   .map(id=>byId((story?'newQuest':'newDaily')+id));
-  const owner=account();
-  const grid=fields[0]?.closest('.admin-grid-2');
-  const box=grid?.parentElement;
-  const btn=box?.querySelector('button.btn-green');
-  if(!panel||!owner||!btn||fields.some(f=>!f)||btn.dataset.r7vikQuestWired)return;
-  btn.dataset.r7vikQuestWired='1';
+   .map(id=>byId(prefix+id));
   const [title,type,target,reward,amt,unlock]=fields;
-  const status=add(doc,box,'p','','Загружаем серверные задания…');
-  status.setAttribute('role','status');
-  const list=byId(story?'adminQuestsList':'adminDailyList');
-  const rows=add(doc,list??box,'div');
+  const box=title?.closest('.admin-grid-2')?.parentElement;
+  const btn=box?.querySelector('button.btn-green'),list=byId(story?'adminQuestsList':'adminDailyList');
+  if(!panel?.contains(list)||!owner||!btn||fields.some(f=>!f)||btn.dataset.r7vikQuestWired)return;
+  btn.dataset.r7vikQuestWired='1';
+  const rows=add(doc,list,'div');
+  const status=add(doc,box,'div','','Загружаем серверные задания…');
+  status.style.cssText='font-size:11px;color:var(--muted);margin-top:4px;';status.setAttribute('role','status');
   const still=()=>panel.isConnected&&account()===owner;
-  const fill=(el,opts)=>{
-   const previous=el.value;
-   el.replaceChildren();
-   for(const [value,name] of Object.entries(opts))add(doc,el,'option','',name).value=value;
-   el.value=Object.hasOwn(opts,previous)?previous:Object.keys(opts)[0];
+  const open=unlocked=>{
+   for(const el of [...fields,btn,...rows.querySelectorAll('input,select,button')]){
+    el.disabled=!unlocked;
+    if(unlocked&&fields.includes(el))el.removeAttribute('title');
+   }
+   if(unlocked)btn.removeAttribute('title');
   };
-  fill(type,events);
-  fill(reward,story?rewards:{cash:rewards.cash,rep:rewards.rep,fuel:rewards.fuel});
-  title.maxLength=100;target.max='1000';target.step='1';amt.step='1';
-  const suffix=story?'сюжетное задание':'ежедневное задание';
-  btn.textContent='Сохранить для игроков';
-  btn.dataset.r7vikSharedSave='Новое '+suffix;
-  add(doc,box,'p','v62-admin-guide',story
-   ?'Новое задание добавится в конец цепочки Вики. Текущие задания игроков сохранятся.'
-   :'При смене условия счётчик нового условия начинается заново. Полученная награда за день сохраняется.');
-  if(!story)for(const b of box.querySelectorAll('button.btn-secondary'))b.hidden=true;
-  const editBar=add(doc,box,'div','');
-  const flag=add(doc,editBar,'label','', 'Скрыть для игроков ');
-  const archive=add(doc,flag,'input');archive.type='checkbox';
-  const reset=add(doc,editBar,'button','btn btn-secondary btn-sm','Новое задание');reset.type='button';
-  let chosen=null;
-  editBar.hidden=true;
-  function choose(q){
-   chosen=q;pending=null;editBar.hidden=!q;archive.checked=Boolean(q?.archived);
-   title.value=q?.title??'';type.value=q?.event??Object.keys(events)[0];target.value=String(q?.target??(story?2:3));
-   reward.value=q?.reward??'cash';amt.value=String(q?.amount??1500);
-   if(unlock)unlock.value=q?.unlock??'';
-   btn.dataset.r7vikSharedSave=(q?'Редактирование: '+q.title:'Новое '+suffix);
-   status.textContent=q?'Редактируется: '+q.title:'';
+  if(!story){
+   fillDaily(type,dailyConditions,'race_any');fillDaily(reward,dailyRewards,'cash');
+   // These server RPCs do not offer a safe UTC reset or a bulk default
+   // replacement. Keep both original buttons visible with their exact labels.
+   const actions=box.querySelectorAll('button.btn-secondary');
+   for(const el of actions){el.disabled=true;el.title='Обновление в 00:00 UTC. Ручной сброс и замена списка не доступны онлайн.';}
   }
-  reset.onclick=()=>{if(!saving)choose(null);};
-  const open=unlocked=>{for(const field of fields){field.disabled=!unlocked;if(unlocked)field.removeAttribute('title');}btn.disabled=!unlocked;archive.disabled=!unlocked;reset.disabled=!unlocked;if(unlocked)btn.removeAttribute('title');};
+  if(story){
+   const rimOptions=unlock?.querySelector('optgroup[label="Конкретный диск (колёса)"]');
+   // The authored group stays where it was. Server allowlist remains in
+   // effect; do not post a local-only ID that can never unlock online.
+   if(rimOptions){rimOptions.disabled=true;rimOptions.title='Эта возможность не подключена к серверу.';}
+  }
+  title.maxLength=100;target.max='1000';target.step='1';amt.step='1';
+  btn.dataset.r7vikSharedSave=story?'Новое сюжетное задание':'Новое ежедневное задание';
+  let pending=null,saving=false;
+  let cache=[];
+  const archiveButton=(row,q)=>{
+   const edit=add(doc,row,'button','btn btn-danger btn-sm','✕');edit.type='button';
+   edit.style.cssText='padding:2px 7px;font-size:10px;';
+   edit.setAttribute('aria-label','Убрать задание '+q.title);
+   edit.onclick=()=>void update(q,{archived:true},'Задание убрано из списка.');
+  };
+  function draw(){
+   rows.replaceChildren();
+   const active=cache.filter(q=>!q.archived);
+   if(!active.length){
+    const empty=add(doc,rows,'div','',story?'Сюжетных заданий пока нет.':'Ежедневных заданий нет. Добавьте первое ниже.');
+    empty.style.cssText='font-size:12px;color:var(--muted);text-align:center;padding:12px;';
+   }
+   active.forEach((q,i)=>{
+    if(story&&i%3===0){
+     const stage=add(doc,rows,'div','','Этап #'+(Math.floor(i/3)+1)+':');
+     stage.style.cssText='font-size:11px;font-weight:800;color:var(--gold);margin:4px 0;';
+    }
+    const card=add(doc,rows,'div');
+    if(story){
+     card.style.cssText=storyStyle;
+     const label=add(doc,card,'div');add(doc,label,'strong','',q.title);
+     label.append(doc.createTextNode(' ('+q.target+')'+(q.unlock?' → 🔓 '+(win.getUnlockLabel?.(q.unlock)||q.unlock):'')));
+     archiveButton(card,q);return;
+    }
+    card.style.cssText='background:#0b0d12;border:1px solid var(--border);border-radius:8px;padding:6px;margin-bottom:6px;font-size:11px;';
+    const head=add(doc,card,'div');head.style.cssText='display:flex;gap:4px;align-items:center;';
+    const index=add(doc,head,'span','',String(i+1)+'.');index.style.cssText='color:var(--gold);font-weight:800;min-width:18px;';
+    const nm=add(doc,head,'input');nm.type='text';nm.maxLength=100;nm.value=q.title;
+    nm.setAttribute('aria-label','Название задания');nm.style.cssText=rowBase+'flex:1;padding:5px;font-size:11px;';
+    archiveButton(head,q);
+    const grid=add(doc,card,'div');grid.style.cssText='display:grid;grid-template-columns:1.3fr 54px 1.1fr 72px;gap:4px;margin-top:4px;';
+    const cond=add(doc,grid,'select');cond.style.cssText=rowBase+'font-size:10px;';cond.setAttribute('aria-label','Тип условия');
+    fillDaily(cond,dailyConditions,q.event);
+    const quantity=(value,max,title)=>{
+     const number=add(doc,grid,'input');number.type='number';number.min='1';number.max=String(max);number.step='1';number.value=String(value);number.title=title;
+     number.style.cssText=rowBase+'font-size:11px;';return number;
+    };
+    const goal=quantity(q.target,1000,'Цель');
+    const rew=add(doc,grid,'select');rew.style.cssText=rowBase+'font-size:10px;';rew.setAttribute('aria-label','Тип награды');
+    fillDaily(rew,dailyRewards,q.reward);
+    const amount=quantity(q.amount,max[q.reward],'Награда');
+    const on=(el,field,read)=>{el.onchange=()=>void update(q,{[field]:read(el)},'Ежедневное задание сохранено.');};
+    on(nm,'title',el=>el.value.trim());on(cond,'event',el=>el.value);on(goal,'target',el=>el.valueAsNumber);
+    on(rew,'reward',el=>el.value);on(amount,'amount',el=>el.valueAsNumber);
+   });
+  }
   async function listRows(){
    const r=await client.rpc('r7vik_live_quest_admin_list');
    if(!still())return false;
    if(r.error||!Array.isArray(r.data)||!r.data.every(q=>validRow(q)&&number(q.revision,0,2147483647)&&typeof q.archived==='boolean'))throw Error();
-   rows.replaceChildren();
-   for(const q of r.data.filter(x=>x.section===section)){
-    const row=add(doc,rows,'div','contract-item',(q.archived?'Скрыто: ':'')+q.title+' · '+q.target+' · '+rewardText(q)+' ');
-    const edit=add(doc,row,'button','btn btn-secondary btn-sm','Изменить');edit.type='button';
-    edit.onclick=()=>{if(still()&&!saving&&!btn.disabled){choose(q);title.focus();}};
-   }
+   cache=r.data.filter(q=>q.section===section);draw();
    return true;
   }
-  let pending=null, saving=false;
+  function valid(q,forNew=false){
+   return titleOk(q.title)&&Object.hasOwn(events,q.event)&&number(q.target,1,1000)&&
+    Object.hasOwn(rewards,q.reward)&&(story||authDailyRewards.has(q.reward))&&number(q.amount,1,max[q.reward])&&
+    allowedUnlocks.has(q.unlock)&&(!forNew||!story||q.event!=='race_arena');
+  }
+  function payload(q){
+   return {p_title:q.title,p_event:q.event,p_target:q.target,p_reward:q.reward,p_amount:q.amount,p_unlock:q.unlock};
+  }
+  async function update(row,changes,notice){
+   if(!still()||saving)return;
+   const next={...row,...changes};
+   if(!valid(next)){
+    status.textContent='Проверь название, цель и награду. Максимум: '+(max[next.reward]??'выбери тип награды')+'.';
+    draw();return;
+   }
+   saving=true;open(false);
+   try{
+    const reply=await client.rpc('r7vik_live_quest_admin_edit',{...payload(next),p_id:row.id,p_revision:row.revision,p_archived:next.archived});
+    if(!still())return;
+    if(reply.data?.conflict===true){
+     status.textContent='Задание уже изменено. Проверь обновлённый список.';
+     await listRows();return;
+    }
+    if(reply.error||reply.data?.saved!==true||!number(reply.data.revision,0,2147483647))throw Error();
+    cache=cache.map(q=>q.id===row.id?{...next,revision:reply.data.revision}:q);draw();
+    status.textContent=notice;
+    win.dispatchEvent(new Event('r7vik-live-quests-saved'));
+   }catch{if(still()){status.textContent='Сервер не подтвердил изменение. Проверь список и повтори.';try{await listRows();}catch{draw();}}}
+   finally{saving=false;if(still())open(true);}
+  }
   btn.onclick=async()=>{
    if(!still()||btn.disabled||saving)return;
-   const t=title.value.trim(), e=type.value, goal=Number(target.value), k=reward.value, n=Number(amt.value), u=unlock?.value??'';
-   if(!titleOk(t)||!Object.hasOwn(events,e)||!number(goal,1,1000)||!Object.hasOwn(rewards,k)||!number(n,1,max[k])||!allowedUnlocks.has(u)){
-    status.textContent='Проверь название, цель и награду. Максимум: '+(max[k]??'выбери тип награды')+'.';return;
+   const q={title:title.value.trim(),event:type.value,target:target.valueAsNumber,reward:reward.value,amount:amt.valueAsNumber,unlock:unlock?.value??''};
+   if(!valid(q,true)){
+    status.textContent='Проверь название, цель и награду. Максимум: '+(max[q.reward]??'выбери тип награды')+'.';return;
    }
-   const payload={p_title:t,p_event:e,p_target:goal,p_reward:k,p_amount:n,p_unlock:u};
-   const signature=JSON.stringify(payload);
+   const args=payload(q),signature=JSON.stringify(args);
    if(!pending||pending.signature!==signature)pending={signature,nonce:uuid()};
    saving=true;open(false);
    try{
-    const prior=chosen;
-    const r=prior?
-     await client.rpc('r7vik_live_quest_admin_edit',{...payload,p_id:prior.id,p_revision:prior.revision,p_archived:archive.checked}):
-     await client.rpc('r7vik_live_quest_admin_add',{...payload,p_section:section,p_nonce:pending.nonce});
+    const r=await client.rpc('r7vik_live_quest_admin_add',{...args,p_section:section,p_nonce:pending.nonce});
     if(!still())return;
-    if(r.data?.conflict===true){
-     await listRows();choose(null);status.textContent='Задание уже изменено. Открой его заново из списка.';return;
-    }
-    if(r.error||r.data?.saved!==true||(!prior&&!number(r.data?.id,1,2147483647)))throw Error();
-    choose(null);status.textContent=prior?'Изменения сохранены для игроков.':
-      story?'Сохранено на сервере. Задание добавлено в конец цепочки Вики.':'Сохранено на сервере. Задание доступно игрокам.';
+    if(r.error||r.data?.saved!==true||!number(r.data?.id,1,2147483647))throw Error();
+    pending=null;title.value='';
+    status.textContent=story?'📋 Задание добавлено!':'📅 Ежедневное задание добавлено!';
     win.dispatchEvent(new Event('r7vik-live-quests-saved'));
     try{await listRows();}catch{}
    }catch{if(still())status.textContent='Сервер не подтвердил сохранение. Попробуй ещё раз: дубль не появится.';}

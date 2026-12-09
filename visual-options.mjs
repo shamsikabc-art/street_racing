@@ -40,7 +40,7 @@ export function validVisualOption(slot,value){
 }
 export function attachV62VisualOptions(client,w=window,d=document){
  let actor=null,slots={},revision=null,generation=0,pending=null;
- let labelState=new Map(),styleNode=null;
+ let labelState=new Map(),styleNode=null,localPreview=null;
  const account=()=>w.r7vikBankAdminAccount?.()??null;
  const request=async(name,args)=>{
   const ac=new AbortController(),timer=w.setTimeout(()=>ac.abort(),5500);
@@ -56,7 +56,9 @@ export function attachV62VisualOptions(client,w=window,d=document){
   }
   const css=[];
   for(const [key,[,selectors]] of Object.entries(groups)){
-   const font=slots['font.'+key],color=slots['color.'+key];
+   const staged=localPreview?.current()?localPreview.draft:null;
+   const value=k=>staged?.has(k)?staged.get(k):slots[k];
+   const font=value('font.'+key),color=value('color.'+key);
    const category=selectors.split(', ').map(s=>'html '+s).join(', ');
    const properties=[];
    if(Object.hasOwn(families,font))properties.push('font-family:'+families[font][1]);
@@ -174,7 +176,12 @@ export function attachV62VisualOptions(client,w=window,d=document){
   reset.addEventListener('click',()=>void submit(true));
  }
  w.r7vikApplyVisualOptions=()=>{reconcile();if(actor&&revision!==null)apply();};
- w.addEventListener('r7vik-admin-open',()=>void mount());
+ w.r7vikStockTypographyOptions={
+  async read(){if(!await refresh())return null;return {values:{...slots},revision};},
+  preview(value){localPreview=value;apply();},
+  async reload(){++generation;pending=null;revision=null;await refresh();}
+ };
+ // Keep legacy stored captions/shape applied, but mount only stock v62 form.
  for(const e of ['online','r7vik-design-refresh'])w.addEventListener(e,()=>void refresh());
  d.addEventListener('visibilitychange',()=>{if(d.visibilityState==='visible')void refresh();});
  w.setInterval(()=>{if(d.visibilityState==='visible')void refresh();},15000);

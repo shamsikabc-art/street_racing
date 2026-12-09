@@ -31,7 +31,6 @@ export function attachStreetRules(client,w=window,d=document){
  }
  w.r7vikStreetRulesSnapshot=()=>cacheOwner===who()?cache:null;
  w.r7vikRefreshStreetRules=refresh;
- w.addEventListener('r7vik-route-added',()=>void mount());
  w.r7vikGetStreetRule=id=>cacheOwner===who()?cache?.find(r=>r.id===id)??null:null;
  async function mount(){
   const slot=d.getElementById('r7vikAdminSlot-tracks'),acc=who();
@@ -104,7 +103,6 @@ export function attachStreetRules(client,w=window,d=document){
    });
   }
  }
- w.addEventListener('r7vik-admin-open',()=>void mount());
  w.addEventListener('r7vik-street-rules-view',()=>void refresh());
  w.setInterval?.(()=>{if(d.visibilityState==='visible'&&w.r7vikLiveStreetTab?.())void refresh();},15000);
  return {mount,refresh};

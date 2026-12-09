@@ -3021,7 +3021,7 @@ body {
         <div style="background:#0b0d12; border:1px solid rgba(255,204,0,0.45); border-radius:10px; padding:8px; margin-bottom:10px; overflow:hidden; box-sizing:border-box;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
             <span style="font-size:12px; font-weight:700; color:var(--gold); min-width:0; overflow:hidden; text-overflow:ellipsis;">🏆 Еженедельные награды Топ-10 Арены:</span>
-            <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:10px; flex-shrink:0;" onclick="checkWeeklyArenaResetAndRewards(true)">🔄 Обновить неделю</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px; font-size:10px; flex-shrink:0;" onclick="adminRefreshArenaWeek(this)">🔄 Обновить неделю</button>
           </div>
           <div style="font-size:11px; color:var(--muted); margin-bottom:3px;">🥇 1 место (Золото / Наличные / VIP):</div>
           <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:5px; margin-bottom:6px; width:100%;">
@@ -3093,7 +3093,6 @@ body {
             </div>
             <div class="form-group"><label>Сумма взноса (0 = бесплатно)</label><input type="number" id="newTournFeeAmount" value="1000" min="0" /></div>
             <div class="form-group"><label>Машина-приз (1 место, с аукциона)</label><select id="newTournPrizeCar"></select></div>
-            <div class="form-group"><label for="newTournTrophyArt">Кубок за Топ-10</label><select id="newTournTrophyArt" onchange="previewNewTournamentTrophy()"></select><div id="newTournTrophyPreview"></div></div>
             <div class="form-group"><label>1 место: Золото / Нал / VIP</label>
               <div style="display:flex; gap:3px;">
                 <input type="number" id="newTournP1Gold" value="50" title="Золото" style="padding:5px 3px;" />
@@ -3109,6 +3108,11 @@ body {
       <!-- 3.7 РЕДАКТОР ЗАДАНИЙ -->
       <div id="adm-quests" class="admin-section">
         <div style="font-size:12px; font-weight:700; color:var(--gold); margin-bottom:6px;">📋 Редактор сюжетных и ежедневных заданий (по 3 за этап):</div>
+        <section class="card" style="margin-bottom:8px">
+          <div style="font-size:12px;font-weight:700;color:var(--gold);">📅 Недельные задания</div>
+          <div style="font-size:10px;color:var(--muted);margin:4px 0 8px;">Изменения вступают в силу со следующего цикла. Прогресс текущей недели сохраняется.</div>
+          <div id="weeklyQuestEditor"></div>
+        </section>
         <div id="adminQuestsList" style="max-height:220px; overflow-y:auto; margin-bottom:10px;"></div>
         <div style="border-top:1px solid var(--border); padding-top:8px;">
           <div style="font-size:12px; font-weight:700; color:var(--nitro); margin-bottom:6px;">+ Добавить задание в цепочку:</div>
@@ -4982,7 +4986,7 @@ function r7vikApplyPlayerLivery(p){
   if(row&&typeof row.color==='string'&&/^#[a-fA-F0-9]{6}$/.test(row.color)){
    car.stockColor=car.stockColor||car.color;car.color=row.color;car.customTint=true;
   }
-  if(row&&state.rims.some(r=>r.id===row.rimId)){
+  if(row&&r7vikTuningItems('rim').some(r=>r.id===row.rimId)){
    car.stockRimId=car.stockRimId||car.rimId||'stock';car.rimId=row.rimId;
   }
  }
@@ -5106,7 +5110,7 @@ function ecoWeeklyHtml(){
  const w=ecoWeekly();
  const entries=ECO_WEEK_QUESTS.map(q=>{
   const n=Math.min(q.target,ecoNum(w.counts[q.id])),pct=Math.round(n*100/q.target),claimed=!!w.claimed[q.id];
-  const action=claimed?'<span style="color:var(--green);font-weight:800">✅ Получено</span>':n===q.target?`<button type="button" class="btn btn-green btn-sm" onclick="ecoClaimWeekly('${q.id}')">Забрать награду</button>`:'';
+  const action=claimed?'<span style="color:var(--green);font-weight:800">✅ Получено</span>':n===q.target?`<button type="button" class="btn btn-green btn-sm" onclick="ecoClaimWeekly('${q.id}')">🎁 Забрать награду</button>`:`<span style="color:var(--nitro);font-weight:700;">${n} / ${q.target}</span>`;
   return `<div class="contract-item ${!claimed&&n===q.target?'done':''}"><div class="contract-top"><span>${q.title}</span><span style="color:var(--gold);font-weight:800;white-space:nowrap">+3 золота</span></div>
   <div class="contract-prog-bar" role="progressbar" aria-label="${q.title}" aria-valuemin="0" aria-valuemax="${q.target}" aria-valuenow="${n}"><div class="contract-prog-fill" style="width:${pct}%"></div></div>
   <div class="contract-foot"><span style="color:var(--muted)">Прогресс недели: ${n}/${q.target}</span>${action}</div></div>`;
@@ -6053,7 +6057,7 @@ function r7vikOriginalBackground(el,key,shape='cover') {
   el.style.backgroundPosition=value?'center':'';
 }
 window.r7vikStyleBankDesign=card=>r7vikOriginalBackground(card,'bankBg');
-const r7vikDesignButtonIds=Object.freeze({"navGarage":"navBtnGarage","navRace":"navBtnRace","navTuning":"navBtnTuning","navCity":"navBtnCity","btnGas":"btnGas","btnShift":"btnShift","btnNitro":"btnNitro","subStreet":"raceTabStreet","subArena":"raceTabArena","subTourn":"raceTabTourn","subParts":"subTabParts","subColors":"subTabColors","subRims":"subTabRims","subDealer":"cityTabDealer","subQuests":"btnGarageQuests","subAuction":"cityTabAuction","subStore":"cityTabStore","subBank":"cityTabBank","btnSettings":"btnSettings","btnSupport":"btnSupport","btnLogout":"btnLogout","adminHeader":"adminHeaderBtn","quickMail":"btnGarageMail","quickCups":"btnGarageCups","quickChat":"btnGarageChat","subDakar":"raceTabDakar"});
+const r7vikDesignButtonIds=Object.freeze({"garageRaceBtn":"garageRaceBtn","navGarage":"navBtnGarage","navRace":"navBtnRace","navTuning":"navBtnTuning","navCity":"navBtnCity","btnGas":"btnGas","btnShift":"btnShift","btnNitro":"btnNitro","subStreet":"raceTabStreet","subArena":"raceTabArena","subTourn":"raceTabTourn","subParts":"subTabParts","subColors":"subTabColors","subRims":"subTabRims","subDealer":"cityTabDealer","subQuests":"btnGarageQuests","subAuction":"cityTabAuction","subStore":"cityTabStore","subBank":"cityTabBank","btnSettings":"btnSettings","btnSupport":"btnSupport","btnLogout":"btnLogout","adminHeader":"adminHeaderBtn","quickMail":"btnGarageMail","quickCups":"btnGarageCups","quickChat":"btnGarageChat","subDakar":"raceTabDakar"});
 const r7vikDesignPositionKeys=Object.freeze({"navBtnGarage":"Нижнее меню: Гараж","navBtnRace":"Нижнее меню: Гонки","navBtnTuning":"Нижнее меню: Тюнинг","navBtnCity":"Нижнее меню: Город","btnGas":"Гонка: Кнопка ГАЗ","btnShift":"Гонка: Кнопка ПЕРЕДАЧА","btnNitro":"Гонка: Кнопка НИТРО","raceTabStreet":"Гонки: Вкладка Улица 402м","raceTabArena":"Гонки: Вкладка Арена","raceTabTourn":"Гонки: Вкладка Турниры","subTabParts":"Тюнинг: Вкладка Запчасти","subTabColors":"Тюнинг: Вкладка Цвет","subTabRims":"Тюнинг: Вкладка Диски","cityTabDealer":"Город: Вкладка Автосалон","btnGarageQuests":"Город: Вкладка Задания","cityTabAuction":"Город: Вкладка Аукцион","cityTabStore":"Город: Вкладка Заправка","cityTabBank":"Город: Вкладка Банк","btnSettings":"Гараж: Кнопка Настройки","btnSupport":"Гараж: Кнопка Поддержка","btnLogout":"Гараж: Кнопка Выйти","btnGarageMail":"Гараж: Почта","btnGarageCups":"Гараж: Кубки","btnGarageChat":"Гараж: Мировой чат","raceTabDakar":"Гонки: Вкладка Дакар","topBar":"Шапка","garageSpecsCard":"Характеристики","raceSectionHeader":"Заголовок гонок","raceDashboard":"Приборная панель"});
 function r7vikApplyRaceDesignHeader(){
   const target=document.getElementById('raceSectionHeader');
@@ -6424,8 +6428,9 @@ function applyLanguageToStaticDOM() {
   });
   const raceBtn = document.getElementById('garageRaceBtn');
   if (raceBtn && !raceBtn.classList.contains('has-custom-img')) {
-    const customRaceTxt = customBtns.garageRaceBtn && customBtns.garageRaceBtn.text;
-    if (lang === 'en') {
+    const sharedRaceTxt=r7vikDesignValue("btnText.garageRaceBtn",null);
+    const customRaceTxt = sharedRaceTxt??(customBtns.garageRaceBtn && customBtns.garageRaceBtn.text);
+    if (lang === 'en' && sharedRaceTxt===null) {
       raceBtn.textContent = '🔥 Start Drag Race (402m)';
     } else if (customRaceTxt !== undefined && customRaceTxt !== '') {
       raceBtn.textContent = customRaceTxt;
@@ -7016,11 +7021,13 @@ function tickHourlyFuelRegen() {
   }
 }
 
-function getCurrentWeekKey() {
-  const d = new Date();
-  const oneJan = new Date(d.getFullYear(), 0, 1);
-  const week = Math.ceil((((d - oneJan) / 86400000) + oneJan.getDay() + 1) / 7);
-  return `${d.getFullYear()}-W${week}`;
+function getCurrentWeekKey(now = Date.now()) {
+  // 12:00 Moscow (UTC+3) is 09:00 UTC; no device timezone dependency.
+  const day = 86400000;
+  const offset = 9 * 3600000;
+  const d = new Date(now - offset);
+  const midnight = Math.floor((now - offset) / day) * day;
+  return new Date(midnight - ((d.getUTCDay() + 6) % 7) * day + offset).toISOString();
 }
 
 function getArenaPlacePrize(place, ac) {
@@ -7031,15 +7038,30 @@ function getArenaPlacePrize(place, ac) {
   return null;
 }
 
+async function adminRefreshArenaWeek(button) {
+  if (!isAdminUnlocked || button.disabled) return;
+  const account = r7vikBankAdminAccount();
+  const board = window.r7vikArenaWeekly;
+  if (!account || !board?.reset) return showToast('Для обновления недели Арены нужен вход онлайн.');
+  button.disabled = true;
+  try {
+    const result = await board.reset();
+    if (r7vikBankAdminAccount() === account) {
+      showToast(result ? '🔄 Неделя Арены обновлена для всех игроков.' : 'Не удалось обновить неделю Арены. Попробуй ещё раз.');
+    }
+  } finally { button.disabled = false; }
+}
+
 function checkWeeklyArenaResetAndRewards(forceReset = false) {
   const wk = getCurrentWeekKey();
-  if (!state.arenaWeekKey) state.arenaWeekKey = wk;
-  if (!forceReset && state.arenaWeekKey === wk) return false;
+  if (!currentAccountKey || state.profiles?.[currentAccountKey]?.serverSignedIn === true) return false;
+  if (!state.arenaMoscowWeek && !forceReset) { state.arenaMoscowWeek = wk; void saveGame(); return false; }
+  if (!forceReset && state.arenaMoscowWeek === wk) return false;
 
   const ac = state.arenaConfig || DEFAULT_ARENA_CONFIG;
   const top50 = typeof buildArenaTop50 === 'function' ? buildArenaTop50() : [];
   const myIdx = top50.findIndex(r => r.isMe);
-  if (state.profiles?.[currentAccountKey]?.serverSignedIn !== true && myIdx !== -1 && myIdx < 10) {
+  if (state.profiles?.[currentAccountKey]?.serverSignedIn !== true && myIdx !== -1 && myIdx < 10 && top50[myIdx].wins > 0) {
     const place = myIdx + 1;
     const rew = getArenaPlacePrize(place, ac);
     const bonusGold = Number(rew && rew.gold) || 0;
@@ -7059,7 +7081,8 @@ function checkWeeklyArenaResetAndRewards(forceReset = false) {
       state.profiles[k].arenaLosses = 0;
     });
   }
-  state.arenaWeekKey = wk;
+  state.arenaMoscowWeek = wk;
+  state.arenaRankWeek = wk;
   saveGame();
   if (typeof updateUI === 'function') updateUI();
   if (typeof renderArena === 'function') renderArena();
@@ -7856,7 +7879,7 @@ window.r7vikCarWheelInfo=id=>{
  const c=r7vikResolveWheelBase(t.car,IMAGE_CACHE['car_'+id]).carObj;
  return {name:c.name,geometry:r7vikEffectiveWheelBase(c),scale:c.bodyScale??1,flip:!!c.flipSprite};
 };
-window.r7vikWheelRimOptions=()=> (state.rims||[]).map(r=>({id:r.id,name:r.name}));
+window.r7vikWheelRimOptions=()=> r7vikTuningItems('rim').map(r=>({id:r.id,name:r.name}));
 window.r7vikPreviewWheelLayout=(id,draft,canvas)=>{
  const t=r7vikFindMaskTarget(id),ctx=canvas?.getContext('2d');
  if(!t||!ctx)return;
@@ -8128,7 +8151,7 @@ function getUnlockLabel(unlockKey) {
   }
   if (unlockKey.startsWith('rim:')) {
     const rk = unlockKey.slice(4);
-    const rObj = (state.rims || []).find(r => r.id === rk);
+    const rObj = r7vikTuningItems('rim').find(r => r.id === rk);
     return `🛞 Диски: ${rObj ? rObj.name : rk}`;
   }
   const map = {
@@ -8690,6 +8713,25 @@ function toggleCarGearMode(cid) {
   showToast(state.carGearModes[cid] === 'auto' ? '⚙️ Включена Автоматическая КПП (АКПП)!' : '🕹️ Включена Механическая КПП (МКПП)');
 }
 
+function r7vikTuningItems(kind){
+ const base=(kind==='rim'?state.rims:state.colors)||[];
+ return window.r7vikTuningAppearance?.items(kind,base)??base;
+}
+window.r7vikTuningAdminItems=r7vikTuningItems;
+window.r7vikOriginalPartDefinition=k=>UPGRADE_DEFS.find(x=>x.key===k);
+window.r7vikOriginalPartMarkup=(k,url)=>{
+ const u=window.r7vikOriginalPartDefinition(k);
+ return u?tuningPartImageMarkup(u,url,true):'';
+};
+window.r7vikTuningAppearanceRefreshed=()=>{
+ if(!r7vikBankAdminAccount()||raceState?.active)return;
+ for(const item of r7vikTuningItems('rim')){
+  // Empty owner-provided art deliberately clears a previously selected sprite.
+  if(item.url||IMAGE_CACHE['rim_'+item.id])preloadImageAsset('rim_'+item.id,item.url);
+ }
+ void window.r7vikStyle?.refresh(true);
+ if(activeMainTab==='tuning')renderTuning();
+};
 function r7vikTuningOffer(kind,item){
   if(!r7vikBankAdminAccount()||!window.r7vikTuning)return item;
   if((kind==='color'&&item.id==='c_red')||(kind==='rim'&&item.id==='stock'))return item;
@@ -8700,7 +8742,7 @@ function r7vikTuningOffer(kind,item){
   if(!owned&&!offer.active)return null;
   return {...item,price:offer.price,currency:offer.currency,reqRep:offer.respect,serverTuning:true,serverOwned:owned};
 }
-window.r7vikTuningItemName=(kind,id)=>(kind==='rim'?state.rims:state.colors)?.find(x=>x.id===id)?.name;
+window.r7vikTuningItemName=(kind,id)=>r7vikTuningItems(kind).find(x=>x.id===id)?.name;
 window.r7vikTuningVisible=()=>activeMainTab==='tuning';
 window.r7vikTuningRefreshed=()=>{
  const status=window.r7vikTuning?.status();
@@ -8838,7 +8880,7 @@ function renderTuning() {
   } else {
     colorsBox.innerHTML = '<div class="color-grid" id="tuningColorsGrid"></div>';
     const cGrid = document.getElementById('tuningColorsGrid');
-    state.colors.map(col=>r7vikTuningOffer('color',col)).filter(Boolean).forEach(col => {
+    r7vikTuningItems('color').map(col=>r7vikTuningOffer('color',col)).filter(Boolean).forEach(col => {
       const isApplied = car.color === col.hex;
       const isOwned = col.price === 0 || (col.serverTuning?col.serverOwned:state.ownedColors.includes(col.id));
       const locked = !isOwned && !ecoRep(ecoColorMin(col));
@@ -8893,7 +8935,7 @@ function drawTuningPreview58(car, override, visible) {
 }
 function getRimPickerRows(car) {
   const keys=new Set();
-  return (state.rims||[]).filter(r=>{
+  return r7vikTuningItems('rim').filter(r=>{
     if(!r?.id || keys.has(r.id) || (r.economySpin&&!(state.ownedRims||[]).includes(r.id)))return false;
     keys.add(r.id);return true;
   }).map(r=>r7vikTuningOffer('rim',r)).filter(Boolean).map(r=>{
@@ -9103,11 +9145,11 @@ window.r7vikRestoreStyleSelections=(actor,rows)=>{
   if(!state.ownedCars?.includes(row.car))continue;
   const car=getCarObj(row.car);if(car?.id!==row.car)continue;
   if(row.kind==='color'){
-   const col=state.colors.find(c=>c.id===row.item);
+   const col=r7vikTuningItems('color').find(c=>c.id===row.item);
    if(!col||!/^#[a-fA-F0-9]{6}$/.test(col.hex)||car.color===col.hex&&car.customTint)continue;
    car.stockColor??=car.color;car.color=col.hex;car.customTint=true;
   }else{
-   if(car.rimId===row.item||!state.rims.some(r=>r.id===row.item))continue;
+   if(car.rimId===row.item||!r7vikTuningItems('rim').some(r=>r.id===row.item))continue;
    car.stockRimId??=car.rimId||'stock';car.rimId=row.item;
   }
   changed=true;
@@ -9116,7 +9158,7 @@ window.r7vikRestoreStyleSelections=(actor,rows)=>{
 };
 async function applyTuningColor(colorId) {
   if(!state.ownedCars?.length)return;
-  const item=state.colors.find(c=>c.id===colorId);
+  const item=r7vikTuningItems('color').find(c=>c.id===colorId);
   const col=item&&r7vikTuningOffer('color',item);
   if(!col)return;
   const trusted=r7vikBankAdminAccount()?await r7vikConfirmStyle('color',col,state.selectedCarId):null;
@@ -9139,7 +9181,7 @@ async function applyTuningColor(colorId) {
 
 async function applyTuningRim(rimId) {
   if(!state.ownedCars?.length)return;
-  const item=state.rims.find(r=>r.id===rimId);
+  const item=r7vikTuningItems('rim').find(r=>r.id===rimId);
   const rim=item&&r7vikTuningOffer('rim',item);
   if (!rim || (rim.economySpin&&!state.ownedRims.includes(rim.id))) return;
   const trusted=r7vikBankAdminAccount()?await r7vikConfirmStyle('rim',rim,state.selectedCarId):null;
@@ -9628,9 +9670,15 @@ function renderSharedTank(box){
   }else{
     for(const offer of data.offers){
       const row=document.createElement('div');row.className='upgrade-item';
-      row.append(p(offer.title+' · +'+offer.fuel+' ⛽'));
-      const label=offer.currency==='gold'?offer.price+' 🪙':'$'+offer.price.toLocaleString('ru-RU');
-      const b=action('Купить за '+label,()=>void r7vikBuyServerFuel(offer.id));
+      const left=document.createElement('div');left.className='upg-left';
+      const icon=document.createElement('div');icon.className='upg-icon-box';
+      icon.textContent=offer.currency==='gold'?'🪙':offer.currency==='vip'?'💎':'⛽';
+      const meta=document.createElement('div');meta.className='upg-meta';
+      const title=document.createElement('h4');title.textContent=offer.title;
+      meta.append(title,p('+'+offer.fuel+' ед. бензина'));left.append(icon,meta);row.append(left);
+      const amount=offer.price.toLocaleString('ru-RU');
+      const label=offer.currency==='gold'?amount+' 🪙':offer.currency==='vip'?amount+' 💎':'$'+amount;
+      const b=action(label,()=>void r7vikBuyServerFuel(offer.id));b.className='btn btn-green btn-sm';
       b.disabled=!!status.pending||!!status.buying;
       row.append(b);card.append(row);
     }
@@ -10293,6 +10341,7 @@ function grantBundleRewards(bundle) {
   }
 }
 
+window.r7vikBankReadonlyGoldPacks=()=>DEFAULT_BANK_CONFIG.goldPacks.map(x=>({name:x.name,gold:x.gold,realPrice:x.realPrice}));
 function renderCityBank() {
   const box = document.getElementById('citySubBank');
   if (!box) return;
@@ -10426,7 +10475,7 @@ function renderCityBank() {
   if (activeBankSubTab === 'bundles') {
     const cardsHtml = bundles.length ? bundles.map(b => {
       const carObj = b.carId ? getCarObj(b.carId) : null;
-      const rimObj = b.rimId ? (state.rims || []).find(r => r.id === b.rimId) : null;
+      const rimObj = b.rimId ? r7vikTuningItems('rim').find(r => r.id === b.rimId) : null;
       const tags = [];
       if (carObj) tags.push(`🚘 ${carObj.name}`);
       if (Number(b.cash) > 0) tags.push(`💵 +$${Number(b.cash).toLocaleString()}`);
@@ -11159,8 +11208,9 @@ function buildDistinctRivalCar(baseCarObj, playerCarObj, seedIdx = 0) {
 
 function pickRandomTrackBgId(preferTournament = false) {
   const ui = state.uiAssets || {};
-  if (preferTournament && ui.tournamentTrackBg) {
-    preloadImageAsset('track_tournament_default', ui.tournamentTrackBg);
+  const tournamentBg=preferTournament&&(r7vikArenaAccount()?getCustomTournamentTrackBg():ui.tournamentTrackBg);
+  if (tournamentBg) {
+    preloadImageAsset('track_tournament_default', tournamentBg);
     return 'track_tournament_default';
   }
   const pool = (ui.trackBgPool || []).filter(t => t && t.url);
@@ -11500,6 +11550,7 @@ function r7vikMailConfirmed(account,result){
  if(!w||!['cash','gold','vip'].every(k=>Number.isSafeInteger(Number(w[k]))&&Number(w[k])>=0))return;
  if(Number.isSafeInteger(result.fuel)&&r7vikUsesSharedTank())window.r7vikSharedTank?.observe(account,result.fuel);
  void window.r7vikTuning?.sync();
+ void window.r7vikTuningAppearance?.sync();
  r7vikCloudQuestWallet(account,w);
  const prizes=[...(Array.isArray(result.prizeCars)?result.prizeCars:[]),...(result.result==='claimed'?[result.prize_car]:[])].filter(id=>typeof id==='string'&&/^[a-z0-9_]{2,64}$/.test(id));
  if(prizes.length){
@@ -11742,7 +11793,8 @@ function r7vikCupCar(){
  return r7vikOnlineCupsAccount()&&state.ownedCars?.includes(id)?id:null;
 }
 function r7vikCupTrack(i){
- return Number.isInteger(i)?BUILTIN_TOURNAMENT_TRACKS[i]?.url||'':'';
+ const art=getCustomTournamentTrackBg();
+ return art||(Number.isInteger(i)?BUILTIN_TOURNAMENT_TRACKS[i]?.url||'':'');
 }
 async function r7vikCupAction(action,id){
  const who=r7vikOnlineCupsAccount(),api=window.r7vikCups;
@@ -11843,7 +11895,9 @@ function renderServerCups(actBox,brdBox){
   }
   const byWins=t.scoring==='wins';
   const canClaim=byWins?t.wins>0||t.id.startsWith('eco_beginner_')&&t.finished>=3:t.finished>=3;
-  styled(rewards,'div',(byWins?'Зачёт по победам за время турнира. Побед: '+(t.wins||0)+'.':'Зачёт по трём лучшим финишам. Финиши: '+t.finished+'/3.')+(t.id.startsWith('eco_beginner_')?' Минимум 1 VIP после трёх финишей.':''));
+  const beginnerBonusNote=t.id.startsWith('eco_beginner_')?'Минимум 1 VIP после трёх финишей.':'';
+  const scoringNote=byWins?beginnerBonusNote:'Зачёт по трём лучшим финишам. Финиши: '+t.finished+'/3.'+(beginnerBonusNote?' '+beginnerBonusNote:'');
+  if(scoringNote)styled(rewards,'div',scoringNote);
   const actions=styled(card,'div',undefined,'display:flex; gap:6px;');
   if(t.resetEntry===true){styled(actions,'span','Предыдущее участие сохранено в таблице.');}
   else if(t.scheduled){actions.appendChild(button('⏳ Ещё не начался','btn-secondary'));}
@@ -12473,6 +12527,15 @@ function getPlayableDakarStages(){
 }
 window.r7vikDakarCarLabels=()=>Object.fromEntries([...(state.cars||[]),...(state.auctionCars||[])].map(c=>[c.id,c.name]));
 window.r7vikDakarStageNames=()=>Object.fromEntries(getEffectiveDakarStages().map(s=>[s.id,s.name]));
+window.r7vikOriginalRouteAdminContext=()=>({
+ tracks:Object.fromEntries((state.locations||[]).map(x=>[x.id,{
+   power:x.aiPower,car:x.rivalCarId,preview:getStreetTrackBgUrl(x)
+ }])),
+ dakar:Object.fromEntries(getEffectiveDakarStages().map((s,i)=>[s.id,{
+   name:s.name,reward:getDakarRewards(s),landmark:resolveDakarStageLandmark(s,i),
+   scene:getDakarStageScene(s)?.label||'',ownBackground:s.bgUrl||''
+ }]))
+});
 function startNextDakarStage() {
   const stages = getPlayableDakarStages();
   if (!stages.length) return;
@@ -12762,6 +12825,7 @@ function switchRaceSubTab(sub) {
 }
 
 function buildArenaTop50() {
+  const emptyUntilResults = Boolean(state.arenaRankWeek && state.arenaRankWeek === state.arenaMoscowWeek);
   const rows = [];
   const meName = currentAccount || 'Вы';
   const myWins = Number(state.arenaWins) || 0;
@@ -12776,7 +12840,7 @@ function buildArenaTop50() {
       const p = state.profiles[k];
       const w = Number(p.arenaWins) || 0;
       const isMe = k === currentAccountKey;
-      if (w > 0 || isMe) {
+      if (w > 0 || (isMe && (!emptyUntilResults || myWins > 0))) {
         const pCar = p.selectedCarId ? allCars.find(c => c.id === p.selectedCarId) : allCars[0];
         const pHp = isMe ? myCarHp : (pCar ? Math.round((Number(pCar.basePower) || 150) * 1.15) : 150);
         rows.push({
@@ -12789,12 +12853,12 @@ function buildArenaTop50() {
       }
     });
   }
-  if (!rows.some(r => r.isMe)) {
+  if ((!emptyUntilResults || myWins > 0) && !rows.some(r => r.isMe)) {
     rows.push({ name: meName, wins: myWins, carName: myCarName, carHp: myCarHp, isMe: true });
   }
 
   const prefixes = ['Turbo', 'Street', 'Drift', 'Nitro', 'Apex', 'Night', 'Speed', 'Racer', 'Ghost', 'V8'];
-  while (rows.length < 50) {
+  while (rows.length < 50 && !emptyUntilResults) {
     const idx = rows.length + 1;
     const c = allCars[idx % allCars.length] || allCars[0];
     const hp = Math.round((Number(c ? c.basePower : 220) || 220) + ((50 - idx) % 6) * 24);
@@ -12812,8 +12876,10 @@ function buildArenaTop50() {
   return rows.slice(0, 50);
 }
 
-function r7vikRepaintArenaBoard(){if(activeMainTab==='race'&&activeRaceSubTab==='arena')renderArena();}
+function r7vikArenaBoardVisible(){return activeMainTab==='race'&&activeRaceSubTab==='arena'&&!document.hidden;}
+function r7vikRepaintArenaBoard(){if(r7vikArenaBoardVisible())renderArena();}
 function renderArena() {
+  if (checkWeeklyArenaResetAndRewards(false)) return;
   for (const track of BUILTIN_ARENA_TRACKS) preloadImageAsset('arena_v52_' + track.id, track.url);
   const box = document.getElementById('arenaList');
   if (!box) return;
@@ -13000,6 +13066,12 @@ let tournamentTrackQueue = [];
 let previousTournamentTrack = '';
 
 function getCustomTournamentTrackBg() {
+  // An authenticated player's art is shared and never falls back to old
+  // per-device admin state; a deliberate empty value restores normal tracks.
+  if(r7vikArenaAccount()){
+    const shared=window.r7vikSharedRaceSetting?.('track','tournament');
+    return typeof shared==='string'&&shared?shared:'';
+  }
   const bg = state.uiAssets?.tournamentTrackBg;
   // Older saves contain the original factory scene in the same field.
   // Choose new built-ins for both that legacy value and a reset/empty field.
@@ -13030,6 +13102,14 @@ function preloadTournamentTrack(track) {
 
 function resolveRaceTrackBgCacheKey(loc) {
   if (loc.isDakar) return null;
+  if(loc.isTournament){
+    const image=getCustomTournamentTrackBg();
+    if(image){
+      const key='track_tournament_default';
+      preloadImageAsset(key,image);
+      return key;
+    }
+  }
   if (loc.isTournament && loc.tournamentTrackId) {
     const track = BUILTIN_TOURNAMENT_TRACKS.find(t=>t.id===loc.tournamentTrackId);
     if (track) return preloadTournamentTrack(track);
@@ -14178,6 +14258,7 @@ function finishRace(isWin, finalTime) {
   }
 
   const isArena = !!raceState.loc.isArena;
+  if (isArena) checkWeeklyArenaResetAndRewards(false);
   const isTourn = !!raceState.loc.isTournament;
   if(raceState.loc.economyCup && !isTournamentEnded((state.tournaments||[]).find(t=>t.id===raceState.loc.tournamentId)))ecoCupFinish(raceState.loc.tournamentId,finalTime);
   let earnedCash = 0, earnedGold = 0, earnedVip = 0, earnedRep = 0;
@@ -14735,6 +14816,7 @@ function switchAdminTab(name, btn) {
   if (name === 'qabot') renderAdminAiDifficulty();
   if (name === 'mail') renderAdminMail();
   if (name === 'daily') renderAdminDaily();
+  if (name === 'quests') void renderWeeklyQuestAdmin();
   if (name === 'racespeed') renderAdminRaceSpeed();
 }
 async function adminSaveAll() {
@@ -14849,7 +14931,7 @@ function renderAdminCars(onlineStatus=null) {
     cars.forEach((car,idx)=>{
       const offer=onlineStatus?.offers.get(car.id);
       if(onlineStatus&&(!offer||isWithdrawnUrusOffRoad(car)||(!offer.spec_only&&offer.section!==source)))return;
-      if(offer)car={...r7vikCarSpecView(car,offer),archived:typeof offer.archive_stock==='boolean',outOfStock:offer.spec_only?false:!(offer.archive_stock??offer.active)};
+      if(offer)car={...r7vikCarSpecView(car,offer),price:offer.price,currency:offer.currency,reqRep:offer.respect_required,archived:typeof offer.archive_stock==='boolean',outOfStock:offer.spec_only?false:!(offer.archive_stock??offer.active)};
       allItems.push({car,idx,source});
     });
   }
@@ -14886,6 +14968,7 @@ function renderAdminCars(onlineStatus=null) {
       const fwy = typeof car.frontWheelY === 'number' ? car.frontWheelY : wy;
       const wr = typeof car.wheelRadius === 'number' ? car.wheelRadius : 15;
       const clsOpts = ['D', 'C', 'B', 'A', 'S', 'X'].map(cl => `<option value="${cl}" ${car.cls === cl ? 'selected' : ''}>Класс ${cl}</option>`).join('');
+      const marketRevision=onlineStatus?.offers.get(car.id)?.revision;
       const row = document.createElement('div');
       row.style.cssText = `background:#0b0d12; border:1px solid ${isArchived ? '#6b7280' : (isAuc ? '#d97706' : 'var(--border)')}; border-radius:8px; padding:8px; margin-bottom:7px; ${isArchived ? 'opacity:0.75;' : ''}`;
       row.innerHTML = `
@@ -14941,7 +15024,23 @@ function renderAdminCars(onlineStatus=null) {
         const [header,tags,stats]=row.children,actions=header.lastElementChild;
         const offer=onlineStatus.offers.get(car.id);
         const power=stats.firstElementChild;
-        stats.replaceChildren(power);
+        const price=stats.children[1];
+        const respect=[...row.children].find(el=>el.querySelector('label')?.textContent==='Респект для покупки');
+        const currency=[...row.children].find(el=>el.querySelector('label')?.textContent==='Валюта лота');
+        function bindField(field,kind,label,min,max){
+          const input=field?.querySelector('input,select');
+          if(!input)return;
+          input.removeAttribute('onchange');input.disabled=onlineStatus.busy;
+          input.setAttribute('aria-label',label);input.dataset.carOffer=kind;
+          if(min!==undefined){input.min=String(min);input.max=String(max);input.step='1';}
+          input.onchange=()=>{if(input.isConnected)void onlineStatus.change(car.id,kind,input.value.trim(),marketRevision);};
+        }
+        if(!offer?.spec_only){
+          stats.replaceChildren(power,price);
+          bindField(price,'price','Цена',1,1000000000);
+          bindField(respect,'respect','Респект для покупки',0,1000000000);
+          bindField(currency,'currency','Валюта лота');
+        }else stats.replaceChildren(power);
         const inputs=[tags.querySelector('input'),tags.querySelector('select'),power.querySelector('input')];
         for(const [i,kind] of ['brand','cls','hp'].entries()){
           const input=inputs[i];
@@ -14949,13 +15048,13 @@ function renderAdminCars(onlineStatus=null) {
           input.dataset.carSpec=kind;input.setAttribute('aria-label',['Марка','Класс','Мощность'][i]);
           if(kind==='brand')input.maxLength=32;
           if(kind==='hp'){input.min='50';input.max='2500';input.step='1';}
-          input.onchange=()=>onlineStatus.change(car.id,kind,input.value.trim());
+          input.onchange=()=>{if(input.isConnected)void onlineStatus.change(car.id,kind,input.value.trim(),marketRevision);};
         }
         const buttons=[...actions.children].slice(0,2),destination=actions.querySelector('select');
         destination.removeAttribute('onchange');destination.dataset.carDestination=car.id;
         destination.setAttribute('aria-label','Витрина');
         destination.disabled=onlineStatus.busy||offer?.transfer_ready!==true;
-        destination.onchange=()=>onlineStatus.change(car.id,'section',destination.value);
+        destination.onchange=()=>{if(destination.isConnected)void onlineStatus.change(car.id,'section',destination.value,marketRevision);};
         // Keep the original v62 row, badges and status buttons. No local-write handlers online.
         const retirement=actions.querySelector('.btn-danger');
         const retired=typeof offer?.retired_listing_state==='string';
@@ -14969,16 +15068,18 @@ function renderAdminCars(onlineStatus=null) {
           actions.replaceChildren(retirement);row.replaceChildren(header);
         }else{
           actions.replaceChildren(...(offer?.spec_only?[]:[...buttons,...(offer?.transfer_ready?[destination]:[]),...(supported?[retirement]:[])]));
-          row.replaceChildren(header,...(offer?.spec_ready===true?[tags,stats]:[]));
+          row.replaceChildren(header,...(offer?.spec_ready===true?[tags]:[]),
+            ...(offer?.spec_ready===true||!offer?.spec_only?[stats]:[]),
+            ...(!offer?.spec_only?[respect,currency].filter(Boolean):[]));
         }
         retirement.onclick=()=>{
           if(!retired&&!window.confirm('Убрать «'+car.name+'» из каталога? Уже купленные машины останутся в гаражах.'))return;
-          void onlineStatus.change(car.id,'retire',!retired);
+          if(retirement.isConnected)void onlineStatus.change(car.id,'retire',!retired,marketRevision);
         };
         row.dataset.carStatusId=car.id;
         for(const [i,kind] of ['stock','archive'].entries()){
           const b=buttons[i];b.removeAttribute('onclick');b.disabled=onlineStatus.busy;
-          b.onclick=()=>onlineStatus.change(car.id,kind,i===0?isOutOfStock:!isArchived);
+          b.onclick=()=>{if(b.isConnected)void onlineStatus.change(car.id,kind,i===0?isOutOfStock:!isArchived,marketRevision);};
         }
       }
       box.appendChild(row);
@@ -15595,6 +15696,67 @@ function adminCreateTournament() {
 }
 
 /* --- АДМИНКА: РЕДАКТОР ЗАДАНИЙ --- */
+function weeklyAdminApi() {
+  return r7vikBankAdminAccount() ? window.r7vikWeeklyQuestAdmin : null;
+}
+function weeklyAdminDate(week) {
+  return new Date(week * ECO_WEEK_MS + ECO_MONDAY).toISOString().slice(0,10);
+}
+function weeklyAdminTitleOk(title) {
+  return title.length > 0 && Array.from(title).length <= 100;
+}
+function weeklyAdminRenderRows(box, data, api) {
+  if (!Array.isArray(data?.quests) || data.quests.length !== 2 || !/^\d{4}-\d{2}-\d{2}$/.test(data.period)) return;
+  const form=document.createElement('form');
+  const status=document.createElement('p');status.setAttribute('role','status');
+  status.style.cssText='font-size:11px;color:var(--muted);margin:4px 0 8px';
+  const fields=data.quests.map(q=>{
+    const row=document.createElement('fieldset');
+    row.className='admin-grid-2';row.style.cssText='border:1px solid var(--border);border-radius:8px;padding:7px;margin:0 0 8px;min-width:0';
+    const name=document.createElement('legend');
+    name.textContent=q.id==='street'?'Победы в уличных гонках':'Победы со случайным подбором';
+    row.append(name);
+    function field(label,value,number=false) {
+      const group=document.createElement('label');group.className='form-group';group.textContent=label;
+      const input=document.createElement('input');input.required=true;input.type=number?'number':'text';input.value=String(value);
+      if(number){input.min='1';input.max='1000';input.step='1';}else input.maxLength=100;
+      group.append(input);row.append(group);return input;
+    }
+    const inputs=[field('Название',q.title),field('Число побед',q.target,true),field('Золото',q.reward_gold,true)];
+    form.append(row);return {id:q.id,inputs};
+  });
+  const save=document.createElement('button');save.type='submit';save.className='btn btn-green btn-sm';save.textContent='Сохранить недельные задания';
+  form.append(save);
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!isAdminUnlocked||save.disabled)return;
+    const quests=fields.map(q=>({id:q.id,title:q.inputs[0].value.trim(),target:q.inputs[1].valueAsNumber,reward_gold:q.inputs[2].valueAsNumber}));
+    if(quests.some(q=>!weeklyAdminTitleOk(q.title)||[q.target,q.reward_gold].some(n=>!Number.isInteger(n)||n<1||n>1000))){
+      status.textContent='Проверь название, количество побед и награду.';return;
+    }
+    save.disabled=true;status.textContent='';
+    try{
+      await api.save(data.period,quests);
+      status.textContent='Сохранено. Вступит в силу с '+data.period.split('-').reverse().join('.')+'.';
+      showToast('Недельные задания сохранены.');
+    }catch{status.textContent='Не удалось сохранить. Открой вкладку заново и попробуй ещё раз.';}
+    finally{save.disabled=false;}
+  });
+  box.replaceChildren(form,status);
+}
+async function renderWeeklyQuestAdmin() {
+  const box=document.getElementById('weeklyQuestEditor');
+  if(!box||!isAdminUnlocked)return;
+  const api=weeklyAdminApi();
+  if(!api){box.textContent='Для редактирования нужен вход администратора онлайн.';return;}
+  const actor=currentAccountKey, wait=document.createElement('p');
+  wait.textContent='Загрузка…';box.replaceChildren(wait);
+  try{
+    const data=await api.read();
+    if(wait.parentNode===box&&isAdminUnlocked&&currentAccountKey===actor)weeklyAdminRenderRows(box,data,api);
+  }catch{if(wait.parentNode===box&&currentAccountKey===actor)wait.textContent='Не удалось загрузить. Открой вкладку заново.';}
+}
+
 function renderAdminQuests() {
   const pGrp = document.getElementById('newQuestPartOptGroup');
   if (pGrp) {
@@ -16225,6 +16387,173 @@ function renderAdminDesign() {
     }).join('');
   box.appendChild(btnCard);
 }
+
+function r7vikRenderOriginalDesign(box,model) {
+  const state={uiAssets:model};
+  if (!box) return;
+  box.innerHTML = '';
+
+  const titleBox = document.createElement('div');
+  titleBox.style.cssText = 'background:#0b0d12; border:1px solid var(--gold); border-radius:8px; padding:8px; margin-bottom:10px;';
+  titleBox.innerHTML = `
+    <label style="display:block; font-size:11px; font-weight:700; color:var(--gold); margin-bottom:4px;">🏷️ Название игры:</label>
+    <input type="text" value="${(state.uiAssets.gameTitle || '7VIK Street Racing').replace(/"/g, '&quot;')}"
+      style="width:100%; background:#151923; border:1px solid var(--border); color:#fff; padding:6px 8px; border-radius:6px; font-size:12px; margin-bottom:8px;"
+      data-design-slot="gameTitle" />
+    <label style="display:block; font-size:11px; font-weight:700; color:var(--gold); margin-bottom:4px;">🔨 Надпись «Эксклюзив» на карточке авто в гараже:</label>
+    <input type="text" value="${(state.uiAssets.exclusiveLabel || '🔨 Эксклюзив').replace(/"/g, '&quot;')}"
+      style="width:100%; background:#151923; border:1px solid var(--border); color:#ffcc00; padding:6px 8px; border-radius:6px; font-size:12px; font-weight:700;"
+      data-design-slot="exclusiveLabel" />
+  `;
+  box.appendChild(titleBox);
+
+  // Редактор цвета и шрифта надписей в каждой категории
+  if (!state.uiAssets.typography) state.uiAssets.typography = {};
+  const typoCard = document.createElement('div');
+  typoCard.style.cssText = 'background:#0b0d12; border:1px solid var(--nitro); border-radius:8px; padding:8px; margin-bottom:10px;';
+  typoCard.innerHTML = `<div style="font-size:12px; font-weight:700; color:var(--nitro); margin-bottom:6px;">🔤 Цвет и шрифт надписей по категориям:</div>` +
+    TYPO_CATEGORIES.map(cat => {
+      const cfg = Object.assign({ color: '#ffffff', font: 'inherit' }, state.uiAssets.typography[cat.key] || {});
+      state.uiAssets.typography[cat.key] = cfg;
+      const opts = FONT_OPTIONS.map(f => `<option value='${f.val}' ${cfg.font === f.val ? 'selected' : ''}>${f.label}</option>`).join('');
+      return `
+        <div style="display:flex; align-items:center; gap:6px; margin-bottom:5px; font-size:11px;">
+          <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${cat.label}</span>
+          <input type="color" value="${cfg.color}" style="width:30px; height:24px; border:none; background:none; cursor:pointer;"
+            data-design-visual="color.${cat.key}" />
+          <select style="width:135px; background:#151923; border:1px solid var(--border); color:#fff; padding:3px; border-radius:4px; font-size:10px;"
+            data-design-visual="font.${cat.key}">
+            ${opts}
+          </select>
+        </div>
+      `;
+    }).join('');
+  box.appendChild(typoCard);
+
+  DESIGN_SLOTS.forEach(slot => {
+    const val = state.uiAssets[slot.key] || '';
+    const div = document.createElement('div');
+    div.style.cssText = 'background:#0b0d12; border:1px solid var(--border); border-radius:8px; padding:8px; margin-bottom:7px;';
+    div.innerHTML = `
+      <div style="font-size:11px; font-weight:700; margin-bottom:4px;">${slot.label} ${val ? '✅' : ''}</div>
+      <div class="sprite-admin-row">
+        <label class="file-upload-label" style="flex:1;">📁 Загрузить фон<input type="file" accept="image/*" data-design-slot="${slot.key}" /></label>
+        ${val ? `<button class="btn btn-secondary btn-sm" style="padding:4px 7px;" data-design-clear="${slot.key}">✕</button>` : ''}
+      </div>
+    `;
+    box.appendChild(div);
+  });
+  // Редактор смайликов и иконок валют/параметров в шапке
+  if (!state.uiAssets.statIcons) state.uiAssets.statIcons = Object.assign({}, DEFAULT_UI_ASSETS.statIcons);
+  const statSlots = [
+    { key: 'cash', label: 'Наличные ($)' },
+    { key: 'gold', label: 'Золото' },
+    { key: 'vip',  label: 'VIP-очки' },
+    { key: 'fuel', label: 'Топливо' },
+    { key: 'rep',  label: 'Респект' }
+  ];
+  const statCard = document.createElement('div');
+  statCard.style.cssText = 'background:#0b0d12; border:1px solid var(--gold); border-radius:8px; padding:8px; margin-bottom:10px;';
+  statCard.innerHTML = `<div style="font-size:12px; font-weight:700; color:var(--gold); margin-bottom:6px;">💎 Смайлики и иконки валют в шапке:</div>` +
+    statSlots.map(s => {
+      const val = state.uiAssets.statIcons[s.key] ?? DEFAULT_UI_ASSETS.statIcons[s.key];
+      const isImg = typeof val === 'string' && (val.startsWith('data:') || val.startsWith('http'));
+      return `
+        <div style="display:flex; align-items:center; gap:6px; margin-bottom:5px; font-size:11px;">
+          <span style="width:95px; flex-shrink:0;">${s.label}</span>
+          <input type="text" value="${isImg ? '' : String(val).replace(/"/g, '&quot;')}" placeholder="${isImg ? 'Картинка' : 'Смайлик'}"
+            style="width:65px; background:#151923; border:1px solid var(--border); color:#fff; padding:4px 6px; border-radius:4px; text-align:center;"
+            data-design-slot="stat.${s.key}" />
+          <label class="file-upload-label" style="flex:1; padding:4px 6px; font-size:10px;">📁 PNG<input type="file" accept="image/*" data-design-slot="stat.${s.key}" /></label>
+          ${isImg ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:3px 6px;" data-design-clear="stat.${s.key}">↺</button>` : ''}
+        </div>
+      `;
+    }).join('');
+  box.appendChild(statCard);
+
+  // Редактор смайликов/иконок и подписей характеристик авто в гараже
+  if (!state.uiAssets.specConfig) state.uiAssets.specConfig = JSON.parse(JSON.stringify(DEFAULT_UI_ASSETS.specConfig));
+  const specSlots = [
+    { key: 'power',  title: 'Мощность' },
+    { key: 'weight', title: 'Вес кузова' },
+    { key: 'grip',   title: 'Зацеп' },
+    { key: 'nitro',  title: 'Нитро' }
+  ];
+  const specCard = document.createElement('div');
+  specCard.style.cssText = 'background:#0b0d12; border:1px solid var(--green); border-radius:8px; padding:8px; margin-bottom:10px;';
+  specCard.innerHTML = `<div style="font-size:12px; font-weight:700; color:var(--green); margin-bottom:6px;">📊 Смайлики и подписи характеристик авто:</div>` +
+    specSlots.map(sp => {
+      const cfg = Object.assign({}, DEFAULT_UI_ASSETS.specConfig[sp.key], state.uiAssets.specConfig[sp.key] || {});
+      state.uiAssets.specConfig[sp.key] = cfg;
+      const isImg = typeof cfg.icon === 'string' && (cfg.icon.startsWith('data:') || cfg.icon.startsWith('http'));
+      return `
+        <div style="display:flex; align-items:center; gap:5px; margin-bottom:5px; font-size:11px;">
+          <input type="text" value="${isImg ? '' : String(cfg.icon).replace(/"/g, '&quot;')}" placeholder="Смайл"
+            style="width:46px; background:#151923; border:1px solid var(--border); color:#fff; padding:4px; border-radius:4px; text-align:center;"
+            data-design-slot="specIcon.${sp.key}" />
+          <input type="text" value="${String(cfg.label).replace(/"/g, '&quot;')}"
+            style="flex:1; background:#151923; border:1px solid var(--border); color:#fff; padding:4px 6px; border-radius:4px; font-size:11px;"
+            data-design-slot="specLabel.${sp.key}" />
+          <label class="file-upload-label" style="padding:4px 6px; font-size:10px;">📁 PNG<input type="file" accept="image/*" data-design-slot="specIcon.${sp.key}" /></label>
+        </div>
+      `;
+    }).join('');
+  box.appendChild(specCard);
+
+  // Редактор всех кнопок, вкладок, смайликов и фонов кнопок
+  if (!state.uiAssets.buttons) state.uiAssets.buttons = JSON.parse(JSON.stringify(DEFAULT_UI_ASSETS.buttons));
+  const btnSlots = [
+    { key: 'garageRaceBtn', title: '🔥 Главная кнопка «Выехать на заезд»', hasIcon: false },
+    { key: 'navGarage',     title: 'Нижнее меню: Гараж', hasIcon: true },
+    { key: 'navRace',       title: 'Нижнее меню: Гонки', hasIcon: true },
+    { key: 'navTuning',     title: 'Нижнее меню: Тюнинг', hasIcon: true },
+    { key: 'navCity',       title: 'Нижнее меню: Город', hasIcon: true },
+    { key: 'btnGas',        title: 'Гонка: Кнопка ГАЗ', hasIcon: false },
+    { key: 'btnShift',      title: 'Гонка: Кнопка ПЕРЕДАЧА', hasIcon: false },
+    { key: 'btnNitro',      title: 'Гонка: Кнопка НИТРО', hasIcon: false },
+    { key: 'subStreet',     title: 'Гонки: Вкладка Улица 402м', hasIcon: true },
+    { key: 'subArena',      title: 'Гонки: Вкладка Арена', hasIcon: true },
+    { key: 'subTourn',      title: 'Гонки: Вкладка Турниры', hasIcon: true },
+    { key: 'subParts',      title: 'Тюнинг: Вкладка Запчасти', hasIcon: true },
+    { key: 'subColors',     title: 'Тюнинг: Вкладка Цвет', hasIcon: true },
+    { key: 'subRims',       title: 'Тюнинг: Вкладка Диски', hasIcon: true },
+    { key: 'subDealer',     title: 'Город: Вкладка Автосалон', hasIcon: true },
+    { key: 'subQuests',     title: 'Город: Вкладка Задания', hasIcon: true },
+    { key: 'subAuction',    title: 'Город: Вкладка Аукцион', hasIcon: true },
+    { key: 'subStore',      title: 'Город: Вкладка Заправка', hasIcon: true },
+    { key: 'subBank',       title: 'Город: Вкладка Банк', hasIcon: true },
+    { key: 'btnSettings',   title: 'Гараж: Кнопка Настройки', hasIcon: true },
+    { key: 'btnSupport',    title: 'Гараж: Кнопка Поддержка', hasIcon: true },
+    { key: 'btnLogout',     title: 'Гараж: Кнопка Выйти', hasIcon: true },
+    { key: 'adminHeader',   title: 'Шапка: Кнопка Админка', hasIcon: true }
+  ];
+  const btnCard = document.createElement('div');
+  btnCard.style.cssText = 'background:#0b0d12; border:1px solid var(--nitro); border-radius:8px; padding:8px; margin-bottom:10px;';
+  btnCard.innerHTML = `<div style="font-size:12px; font-weight:700; color:var(--nitro); margin-bottom:6px;">🎛️ Редактор всех кнопок, смайликов и фонов кнопок:</div>` +
+    btnSlots.map(b => {
+      const cfg = Object.assign({}, DEFAULT_UI_ASSETS.buttons[b.key] || { text: '', img: '', icon: '' }, state.uiAssets.buttons[b.key] || {});
+      state.uiAssets.buttons[b.key] = cfg;
+      return `
+        <div style="background:#151923; border:1px solid var(--border); border-radius:6px; padding:6px; margin-bottom:6px; font-size:11px;">
+          <div style="font-weight:700; color:#e5e7eb; margin-bottom:4px;">${b.title} ${cfg.img ? '🖼️' : ''}</div>
+          <div style="display:flex; gap:5px; align-items:center;">
+            ${b.hasIcon ? `<input type="text" value="${String(cfg.icon || '').replace(/"/g, '&quot;')}" placeholder="Смайл"
+              style="width:46px; background:#0b0d12; border:1px solid var(--border); color:#fff; padding:4px; border-radius:4px; text-align:center;"
+              data-design-slot="btnIcon.${b.key}" />` : ''}
+            <input type="text" value="${String(cfg.text || '').replace(/"/g, '&quot;')}" placeholder="Текст кнопки"
+              style="flex:1; background:#0b0d12; border:1px solid var(--border); color:#fff; padding:4px 6px; border-radius:4px; font-size:11px;"
+              data-design-slot="btnText.${b.key}" />
+            <label class="file-upload-label" style="padding:4px 6px; font-size:10px;">📁 Фон<input type="file" accept="image/*" data-design-slot="btnImg.${b.key}" /></label>
+            ${cfg.img ? `<button type="button" class="btn btn-danger btn-sm" style="padding:3px 6px;" data-design-clear="btnImg.${b.key}">✕</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  box.appendChild(btnCard);
+}
+
+window.r7vikRenderOriginalDesign=r7vikRenderOriginalDesign;
+window.r7vikOriginalDesignDefaults=()=>JSON.parse(JSON.stringify(DEFAULT_UI_ASSETS));
 
 function adminUploadStatIcon(key, input) {
   const f = input.files && input.files[0]; if (!f) return;
@@ -17907,7 +18236,7 @@ function renderGarageModalContent(name) {
  </div></section>
 <script src="./supabase.js" defer></script>
 <script src="./online-config.js?v=street-entry-2" defer></script>
-<script type="module" src="./online-main.mjs?v=v62-integrated-c85fb63293de6b4a-admin-fidelity-1-v62-audio-1-wheel-layout-2-garage-car-1-profile-fuel-checkpoint-resume-1-arena-garage-1-rules-v62-unlocks-v62-filters-v62-add-routes-v62-add-cars-v62-economy-v62-custom-audio-v62-cup-editor-v62-cup-wins-unlimited-v62-car-engine-v62-original-bg-controls-v62-effects-v62-status-v62-spec-v62-inbox-v62-move-v62-reward-mail-v62-track-pool-v62-street-availability-v62-stage-availability-v62-dakar-editor-v62-cup-visibility-v62-cup-dates-v62-cup-eligibility-v62-cup-car-v62-cup-create-options-v62-cup-cross-week-v62-car-retirement-v62-car-grant-v62-quest-reconcile-v62-contract-refresh-v62-reset-preview-v62-system-safety-v62-rules-apply-v62-qa-sim-v62-reset-contract-v1"></script>
+<script type="module" src="./online-main.mjs?v=v62-integrated-c85fb63293de6b4a-admin-fidelity-1-v62-audio-1-wheel-layout-2-garage-car-1-profile-fuel-checkpoint-resume-1-arena-garage-1-rules-v62-unlocks-v62-filters-v62-add-routes-v62-add-cars-v62-economy-v62-custom-audio-v62-cup-editor-v62-cup-wins-unlimited-v62-car-engine-v62-original-bg-controls-v62-effects-v62-status-v62-spec-v62-inbox-v62-move-v62-reward-mail-v62-track-pool-v62-street-availability-v62-stage-availability-v62-dakar-editor-v62-cup-visibility-v62-cup-dates-v62-cup-eligibility-v62-cup-car-v62-cup-create-options-v62-cup-cross-week-v62-car-retirement-v62-car-grant-v62-quest-reconcile-v62-contract-refresh-v62-reset-preview-v62-system-safety-v62-rules-apply-v62-qa-sim-v62-reset-contract-v1-admin-v51-extended-cup-delete-v1-cup-inline-confirm-v2-prizes-100-v1-arena-week-reset-v1-weekly-editor-v1"></script>
 
 <!-- 7VIK SINGLE-FILE HTML5 STUDIO OVERLAY -->
 <style id="7vik-studio-overlay-css">

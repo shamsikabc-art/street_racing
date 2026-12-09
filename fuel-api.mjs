@@ -1,9 +1,9 @@
 /** Dormant adapter. Do not mount into the game until all fuel routes use the server. */
 const offer=/^[a-z0-9_]{2,40}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const currencies=new Set(['cash','gold']);
+const currencies=new Set(['cash','gold','vip']);
 const revisionOK=r=>Number.isInteger(r)&&r>=0&&r<=2147483647;
-const isQuote=(price,currency)=>Number.isInteger(price)&&price>=1&&price<=1e9&&currencies.has(currency);
+const isQuote=(price,currency)=>Number.isInteger(price)&&price>=0&&price<=1e9&&currencies.has(currency);
 async function request(client,name,args) {
   const ac=new AbortController(), timer=setTimeout(()=>ac.abort(),5500);
   try{
@@ -20,7 +20,7 @@ export function makeFuelApi(client,{enabled=false}={}){
   return Object.freeze({
     async state(){
       if(enabled!==true)return {enabled:false};
-      const data=await request(client,'r7vik_fuel_state',{});
+      const data=await request(client,'r7vik_fuel_state_v62',{});
       if(data.enabled===false)return {enabled:false};
       expectState(data);
       if(typeof data.unlocked!=='boolean'||!Array.isArray(data.offers)||data.offers.length>100||

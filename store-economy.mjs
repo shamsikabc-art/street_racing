@@ -1,9 +1,9 @@
 const id=s=>typeof s==='string'&&/^[a-z0-9_]{2,64}$/.test(s);
 const int=(n,a=0,b=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 const walletOk=w=>w&&['cash','gold','vip'].every(k=>int(w[k]));
-const offerOk=o=>o&&o.id==='bnd_vip_gold'&&typeof o.title==='string'&&typeof o.description==='string'&&
+const offerOk=o=>o&&(o.id==='bnd_vip_gold'||/^bnd_[a-f0-9]{32}$/.test(o.id))&&typeof o.title==='string'&&typeof o.description==='string'&&
  int(o.revision)&&int(o.price,1,1000)&&int(o.cash,0,100000)&&int(o.gold,0,100)&&int(o.vip,0,20)&&int(o.fuel,0,25)&&
- typeof o.active==='boolean'&&(o.rim==null||id(o.rim));
+ typeof o.active==='boolean'&&(o.rim==null||id(o.rim))&&(o.prize_car==null||id(o.prize_car));
 const saleOk=o=>o&&id(o.car)&&int(o.cash)&&int(o.revision)&&typeof o.purchase==='string'&&Number.isFinite(Date.parse(o.purchase))&&typeof o.vip==='boolean';
 const money=n=>'$'+n.toLocaleString('ru-RU');
 const issues={maintenance:'Технический перерыв',insufficient_gold:'Не хватает золота.',choose_starter:'Сначала выбери стартовую машину.',
@@ -83,11 +83,15 @@ export function attachStoreEconomy(client,{account,ownerAccess=true,onWallet=()=
   const msg=add(host,'p',note||'Загружаем наборы…');
   msg.setAttribute('role','status');msg.style.cssText='font-size:11px;color:var(--muted);margin-bottom:7px';
   try{
-   const r=await call('r7vik_bank_bundle_offer');
+   const r=await call('r7vik_bank_bundle_offers_v62');
    if(!ready(host,actor,stamp))return;
-   if(r?.result!=='ready'||!offerOk(r.offer)){msg.textContent=note||issues[r?.result]||'Наборы недоступны.';return;}
-   const q=r.offer, card=add(host,'div','','bundle-card');card.dataset.r7vikBankDesign='';win.r7vikStyleBankDesign?.(card);
+   if(r?.result!=='ready'||!Array.isArray(r.offers)||r.offers.length>24||!r.offers.every(offerOk)){msg.textContent=note||issues[r?.result]||'Наборы недоступны.';return;}
    msg.textContent=note||'Покупка за игровое золото. Набор придёт в почту.';
+   for(const q of r.offers){
+   const card=add(host,'div','','bundle-card');card.dataset.r7vikBankDesign='';win.r7vikStyleBankDesign?.(card);
+   if(typeof q.image==='string'&&q.image.length<=350000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(q.image)){
+    const photo=add(card,'img');photo.src=q.image;photo.alt='';photo.loading='lazy';
+   }
    const heading=add(card,'div');
    heading.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px';
    const title=add(heading,'strong');title.style.cssText='font-size:14px;color:var(--gold)';
@@ -96,10 +100,11 @@ export function attachStoreEconomy(client,{account,ownerAccess=true,onWallet=()=
    const currency=add(heading,'span','За золото','tag');currency.style.color='var(--gold)';
    if(q.description)add(card,'p',q.description).style.cssText='font-size:11px;color:var(--muted);margin-bottom:7px';
    const tags=add(card,'div','','loc-tags');tags.style.marginBottom='9px';
-   const prizes=[q.cash?'💵 +'+money(q.cash):'',q.gold?'🪙 +'+q.gold:'',q.vip?'💎 +'+q.vip+' VIP':'',q.fuel?'⛽ +'+q.fuel:'',q.rim?'🛞 '+rimName(q.rim):''];
+   const prizes=[q.cash?'💵 +'+money(q.cash):'',q.gold?'🪙 +'+q.gold:'',q.vip?'💎 +'+q.vip+' VIP':'',q.fuel?'⛽ +'+q.fuel:'',q.rim?'🛞 '+rimName(q.rim):'',q.prize_car?'🚘 '+carName(q.prize_car):''];
    for(const text of prizes.filter(Boolean))add(tags,'span',text,'tag');
    button(card,'Купить за '+q.price+' 🪙',()=>{if(ready(host,actor,stamp))confirm(host,actor,'bundle',{p_id:q.id,p_revision:q.revision,p_price:q.price},
     'Купить «'+q.title+'» за '+q.price+' золота? Набор придёт в почту.',bundle);},'btn btn-green btn-sm').style.width='100%';
+   }
    add(host,'p','Наборы за реальные деньги пока недоступны.').style.cssText='font-size:11px;color:var(--muted)';
   }catch{if(ready(host,actor,stamp)){msg.textContent=note||'Не удалось загрузить наборы.';button(host,'Обновить',()=>void bundle(host));}}
  }
@@ -125,55 +130,126 @@ export function attachStoreEconomy(client,{account,ownerAccess=true,onWallet=()=
   }catch{if(ready(host,actor,stamp)){msg.textContent=note||'Не удалось загрузить цены.';button(host,'Обновить',()=>void sale(host));}}
  }
  function admin(){
-  const slot=doc.getElementById('r7vikAdminSlot-city'),actor=account();
-  if(!slot||!actor||slot.querySelector('[data-r7vik-bundle-admin]'))return;
-  const box=add(slot,'details');box.dataset.r7vikBundleAdmin='1';
-  add(box,'summary','Набор за игровое золото');
-  const msg=add(box,'p','Загружаем настройки…');msg.setAttribute('role','status');
-  const fields={};
-  for(const [key,label,tag,type] of [
-   ['title','Название','input','text'],['description','Описание','input','text'],['active','В продаже','input','checkbox'],
-   ['price','Цена, золото','input','number'],['cash','Наличные','input','number'],['gold','Золото в наборе','input','number'],
-   ['vip','VIP','input','number'],['fuel','Топливо','input','number'],['rim','Диски','select','']
-  ]){
-   const b=add(box,'label',label+' ');b.style.display='block';
-   const el=fields[key]=add(b,tag);if(type)el.type=type;
-  }
-  const save=button(box,'Сохранить для игроков',()=>void write(),'btn btn-primary btn-sm');
-  save.dataset.r7vikSharedSave='Набор за игровое золото';save.disabled=true;
-  let cfg=null;
-  const current=()=>box.isConnected&&account()===actor;
-  async function load(){
-   try{
-    const r=await call('r7vik_bank_bundle_admin_read');
-    if(!current())return false;
-    if(!offerOk(r?.offer)||!Array.isArray(r.rims)||!r.rims.every(id))throw Error();
-    cfg=r.offer;
-    fields.rim.replaceChildren();add(fields.rim,'option','Без дисков').value='';
-    for(const rim of r.rims)add(fields.rim,'option',rimName(rim)).value=rim;
-    for(const [k,el] of Object.entries(fields)){if(k==='active')el.checked=cfg.active;else el.value=cfg[k]??'';}
-    return true;
-   }catch{return false;}
-  }
-  async function write(){
-   if(!current()||!cfg||save.disabled)return;
-   const args={p_revision:cfg.revision,p_title:fields.title.value.trim(),p_description:fields.description.value.trim(),p_active:fields.active.checked,
-    ...Object.fromEntries(['price','cash','gold','vip','fuel'].map(k=>['p_'+k,Number(fields[k].value)])),p_rim:fields.rim.value||null};
-   const valid=offerOk({id:cfg.id,revision:cfg.revision,...Object.fromEntries(Object.entries(args).map(([k,v])=>[k.slice(2),v]))});
-   if(!valid||!args.p_title||args.p_title.length>44||args.p_description.length>500||args.p_gold>=args.p_price){
-    msg.textContent='Проверь цену и награды. Золота в наборе должно быть меньше его цены.';return;
+  const panel=doc.querySelector('[data-v62-original-section="city"]'),actor=account();
+  if(!panel||!actor||panel.dataset.v62BundleBound)return;
+  const find=name=>panel.querySelector('#'+name+',#r7vik-v62-reference-'+name);
+  const controls=Object.fromEntries(['Name','Currency','Price','Cash','Gold','Vip','Fuel','CarId','RimId','Desc','ImgUrl'].map(key=>[key,find('newBundle'+key)]));
+  const list=find('adminBankBundlesList');
+  const create=[...panel.querySelectorAll('button')].find(x=>x.textContent.trim()==='+ Добавить набор');
+  if(!list||!create||Object.values(controls).some(x=>!x))return;
+  panel.dataset.v62BundleBound='1';
+  const file=controls.ImgUrl.parentElement?.querySelector('input[type=file]');
+  const alive=()=>account()===actor&&panel.isConnected&&(!panel.closest('dialog')||panel.closest('dialog').open);
+  create.removeAttribute('onclick');
+  controls.Currency.querySelector('option[value=real]')?.setAttribute('disabled','');
+  controls.Currency.value='gold';
+  const fields=[...Object.values(controls),create,...(file?[file]:[])];
+  let rows=[],busy=true,loaded=false;
+  function lock(){
+   if(!alive())return;
+   for(const e of [...fields,...list.querySelectorAll('button')]){
+    e.disabled=busy||!loaded;
+    if(loaded)e.removeAttribute('title');
    }
-   save.disabled=true;
-   try{
-    const r=await call('r7vik_bank_bundle_admin_save',args);
-    if(!current())return;
-    if(r?.result==='saved'&&offerOk(r.offer)){cfg=r.offer;msg.textContent='Сохранено для всех игроков.';}
-    else if(r?.result==='stale'){msg.textContent='Настройки уже изменились. Загружены новые условия.';if(!await load())cfg=null;}
-    else throw Error();
-   }catch{if(current())msg.textContent='Сервер не подтвердил сохранение.';}
-   finally{if(current())save.disabled=!cfg;}
   }
-  void load().then(ok=>{if(current()){save.disabled=!ok;msg.textContent=ok?'Реальные платежи выключены.':'Серверные настройки недоступны.';}});
+  function say(message){if(alive())notify(message);}
+  const addOpt=(root,list,label,name)=>{
+   root.replaceChildren();add(root,'option',label).value='';
+   for(const x of list)add(root,'option',name(x)).value=x;
+  };
+  const weights=q=>'Цена: '+q.price+' 🪙 • +$'+q.cash+', +'+q.gold+'🪙, +'+q.vip+'💎, +'+q.fuel+'⛽'
+   +(q.prize_car?', 🚘'+q.prize_car:'')+(q.rim?', 🛞'+q.rim:'');
+  function paint(){
+   if(!alive())return;
+   list.replaceChildren();
+   if(!rows.length)add(list,'div','Наборов пока нет.').style.cssText='font-size:11px; color:var(--muted);';
+   for(const q of rows){
+    const card=add(list,'div');card.style.cssText='background:#0b0d12; border:1px solid var(--border); border-radius:8px; padding:7px; margin-bottom:6px; font-size:11px;';
+    const head=add(card,'div');head.style.cssText='display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;';
+    add(head,'strong','🎁 '+q.title).style.color='var(--gold)';
+    const remove=button(head,'✕',()=>void del(q),'btn btn-danger btn-sm');
+    remove.style.cssText='padding:2px 6px; font-size:10px;';
+    remove.setAttribute('aria-label','Удалить набор '+q.title);
+    add(card,'div',weights(q)).style.cssText='color:var(--muted); margin-bottom:3px;';
+   }
+   lock();
+  }
+  async function load(resetOptions=false){
+   const r=await call('r7vik_bank_bundle_admin_list_v62');
+   if(!alive())return;
+   if(!Array.isArray(r?.offers)||r.offers.length>24||!r.offers.every(offerOk)||!Array.isArray(r.rims)||!r.rims.every(id)||!Array.isArray(r.cars)||!r.cars.every(id))throw Error();
+   rows=r.offers;
+   if(resetOptions){
+    addOpt(controls.RimId,r.rims,'Нет дисков',rimName);
+    addOpt(controls.CarId,r.cars,'Нет машины',carName);
+   }
+   loaded=true;paint();
+  }
+  async function del(q){
+   if(!alive()||!loaded||busy)return;
+   busy=true;lock();
+   try{
+    const r=await call('r7vik_bank_bundle_admin_remove_v62',{p_id:q.id,p_revision:q.revision,p_request:uuid()});
+    if(!alive())return;
+    if(!['removed','already_removed','stale'].includes(r?.result))throw Error();
+    await load();
+    say(r.result==='stale'?'Набор уже менялся. Показаны текущие условия.':'Набор удалён.');
+   }catch{say('Сервер не подтвердил удаление.');}
+   finally{busy=false;lock();}
+  }
+  const memoryKey='7vik:bank:v62-form:'+actor;
+  async function proof(value){
+   const bytes=new TextEncoder().encode(JSON.stringify(value));
+   const signature=Array.from(new Uint8Array(await win.crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+   try{
+    const old=JSON.parse(win.sessionStorage.getItem(memoryKey)||'null');
+    if(old?.signature===signature&&/^[a-f0-9-]{36}$/i.test(old.nonce||''))return old.nonce;
+   }catch{}
+   const nonce=uuid();
+   try{win.sessionStorage.setItem(memoryKey,JSON.stringify({nonce,signature}));}catch{}
+   return nonce;
+  }
+  file?.addEventListener('change',()=>{
+   if(!alive()||busy)return;
+   const picked=file.files?.[0];
+   if(!picked)return;
+   if(!['image/png','image/jpeg','image/webp'].includes(picked.type)||picked.size>250000){
+    file.value='';say('Загрузи PNG, JPEG или WebP не больше 250 КБ.');return;
+   }
+   busy=true;lock();
+   const reader=new win.FileReader();
+   reader.onload=()=>{if(alive())controls.ImgUrl.value=typeof reader.result==='string'?reader.result:'';};
+   reader.onerror=()=>say('Не удалось открыть изображение.');
+   reader.onloadend=()=>{busy=false;lock();};
+   reader.readAsDataURL(picked);
+  });
+  create.addEventListener('click',async()=>{
+   if(!alive()||busy||!loaded)return;
+   const v=key=>controls[key].value.trim();
+   const args={p_title:v('Name'),p_description:v('Desc'),p_price:Number(v('Price')),p_cash:Number(v('Cash')),p_gold:Number(v('Gold')),
+    p_vip:Number(v('Vip')),p_fuel:Number(v('Fuel')),p_car:v('CarId')||null,p_rim:v('RimId')||null,p_image:v('ImgUrl')||null};
+   if(v('Currency')!=='gold'||!args.p_title||args.p_title.length>44||args.p_description.length>500
+     ||!int(args.p_price,1,1000)||!int(args.p_cash,0,100000)||!int(args.p_gold,0,100)||args.p_gold>=args.p_price
+     ||!int(args.p_vip,0,20)||!int(args.p_fuel,0,25)
+     ||!(args.p_cash+args.p_gold+args.p_vip+args.p_fuel>0||args.p_car||args.p_rim)){
+    return say('Проверь цену и награды. Цена набора должна быть больше вложенного золота.');
+   }
+   if(args.p_image&&(!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(args.p_image)||args.p_image.length>350000))
+    return say('Для набора загрузи PNG, JPEG или WebP до 250 КБ. Внешняя ссылка не сохраняется.');
+   busy=true;lock();
+   try{
+    const request=await proof(args);if(!alive())return;
+    const r=await call('r7vik_bank_bundle_admin_create_v62',{p_request:request,...args});
+    if(!alive())return;
+    if(r?.result==='capacity')return say('В банке уже 24 активных набора.');
+    if(!['created','already_created'].includes(r?.result)||!offerOk(r.offer))throw Error();
+    try{win.sessionStorage.removeItem(memoryKey);}catch{}
+    controls.Name.value='';controls.ImgUrl.value='';if(file)file.value='';
+    await load();say('🎁 Набор «'+args.p_title+'» добавлен!');
+   }catch{say('Сервер не подтвердил создание. Можно повторить с теми же данными.');}
+   finally{busy=false;lock();}
+  });
+  void load(true).catch(()=>say('Не удалось загрузить наборы.')).finally(()=>{busy=false;lock();});
  }
  if(ownerAccess)win.addEventListener('r7vik-admin-open',admin);
  return {bundle,sale};

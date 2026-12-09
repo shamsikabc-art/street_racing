@@ -49,7 +49,7 @@ export function attachStreetParts(client,w=window){
  });
  w.r7vikStreetParts=api;
  const refreshIcons=mountPartIconRead(client,w);
- mountAdminParts(client,w,api,refreshIcons);
+ w.r7vikRefreshPartIconCatalog=refreshIcons;
  w.setInterval?.(()=>{if(w.document?.visibilityState==='visible'&&w.r7vikStreetPartsIsVisible?.())void api.refresh();},15000);
  w.addEventListener('r7vik-tuning-view',()=>void api.refresh());
  w.addEventListener('online',()=>{if(w.r7vikStreetPartsIsVisible?.())void api.refresh();});
@@ -110,98 +110,4 @@ function mountPartIconRead(client,w){
  w.document?.addEventListener?.('visibilitychange',whenVisible);
  w.setInterval?.(whenVisible,15000);
  return refresh;
-}
-function mountAdminParts(client,w,api,refreshIcons){
- const d=w.document;
- const account=()=>w.r7vikBankAdminAccount?.();
- let epoch=0;
- const rpc=async(name,args)=>{
-  const {data,error}=await client.rpc(name,args);
-  if(error||!data)throw Error('server unavailable');
-  return data;
- };
- w.addEventListener('r7vik-admin-open',async()=>{
-  const slot=d?.getElementById('r7vikAdminSlot-tuning'),who=account(),serial=++epoch;
-  if(!slot||!who)return;
-  d.getElementById('r7vikPartsAdmin')?.remove();
-  const add=(parent,tag,text)=>{
-   const e=d.createElement(tag);if(text)e.textContent=text;parent.appendChild(e);return e;
-  };
-  const host=add(slot,'details');host.id='r7vikPartsAdmin';host.open=true;
-  const alive=()=>host.isConnected&&account()===who&&serial===epoch;
-  add(host,'summary','Запчасти');
-  const status=add(host,'p','Загрузка настроек…');status.setAttribute('role','status');
-  try{
-   const cfg=await rpc('r7vik_street_parts_admin_read');
-   if(!alive())return;
-   status.textContent='Сохранение меняет предложения для игроков. Уже установленные детали сохраняются.';
-   for(const key of keys){
-    const c=cfg[key];
-    if(!int(c?.price,10,100000)||!int(c?.revision,0,2147483647)||typeof c.enabled!=='boolean'||(c.label!==null&&!validLabel(c.label)))continue;
-    const row=add(host,'form');
-    const card=add(row,'fieldset');
-    add(card,'legend',partNames[key]);
-    const label=add(add(card,'label','Название '),'input');label.type='text';label.value=c.label??'';label.placeholder=partNames[key];label.maxLength=48;
-    const price=add(add(card,'label','Базовая цена '),'input');price.type='number';price.min='10';price.max='100000';price.step='1';price.value=String(c.price);price.required=true;
-    const enabled=add(add(card,'label','Доступно к покупке '),'input');enabled.type='checkbox';enabled.checked=c.enabled;
-    const media=add(card,'div');media.className='sprite-admin-row';
-    const preview=add(media,'img');preview.className='admin-part-art';preview.alt='';preview.width=48;preview.height=48;
-    const upload=add(add(media,'label','📁 Свой ассет '),'input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp';
-    const restore=add(media,'button','Стандартный');restore.type='button';restore.className='btn btn-secondary btn-sm';
-    const save=add(card,'button','Сохранить');save.type='submit';save.className='btn btn-primary btn-sm';save.dataset.r7vikSharedSave='Запчасти';
-    const result=add(card,'p');result.setAttribute('role','status');
-    let revision=c.revision, currentIcon=partPng(c.icon)?c.icon:null, draft='', preparing=false, sequence=0;
-    function draw(){
-     const icon=draft===''?currentIcon:draft;
-     const art=icon||w.r7vikStockPartIcon?.(key);
-     preview.hidden=!art;
-     if(art)preview.src=art;else preview.removeAttribute('src');
-     restore.hidden=!icon;
-    }
-    preview.addEventListener('error',()=>{
-     const fallback=w.r7vikStockPartIcon?.(key);
-     if(fallback&&preview.getAttribute('src')!==fallback){preview.src=fallback;return;}
-     preview.hidden=true;
-    });
-    draw();
-    upload.addEventListener('change',async()=>{
-     const file=upload.files?.[0];if(!file||!alive())return;
-     const id=++sequence;draft='';draw();preparing=true;save.disabled=true;
-     result.textContent='Подготавливаем иконку…';
-     try{
-      const data=await encodePartIcon(file,w,d);
-      if(alive()&&id===sequence){draft=data;draw();result.textContent='Иконка готова. Нажми «Сохранить».';}
-     }catch(error){if(alive()&&id===sequence)result.textContent=error.message;}
-     finally{if(alive()&&id===sequence){preparing=false;save.disabled=false;upload.value='';}}
-    });
-    restore.addEventListener('click',()=>{
-     if(!alive()||restore.disabled)return;
-     ++sequence;preparing=false;save.disabled=false;upload.value='';
-     draft=null;draw();result.textContent='Нажми «Сохранить», чтобы вернуть штатную иконку.';
-    });
-    row.addEventListener('submit',async e=>{
-     e.preventDefault();
-     if(!alive()||save.disabled||preparing)return;
-     const name=label.value.trim(),amount=Number(price.value);
-     if(!int(amount,10,100000)||(name&&!validLabel(name))){result.textContent='Проверь название и цену.';return;}
-     for(const el of [label,price,enabled,save,upload,restore])el.disabled=true;
-     let stale=false;
-     try{
-      const data=await rpc('r7vik_street_parts_admin_write',{p_part:key,p_price:amount,p_label:name||null,p_enabled:enabled.checked,p_revision:revision,p_icon:draft});
-      if(!alive())return;
-      if(data.saved!==true||!int(data.revision,revision,2147483647)){
-       result.textContent='Настройки уже изменились. Открой админку снова.';stale=true;return;
-      }
-      revision=data.revision;
-      if(draft!=='')currentIcon=draft;
-      draft='';draw();
-      void refreshIcons();
-      result.textContent='Сохранено на сервере.';
-      void api.refresh();
-     }catch{if(alive())result.textContent='Не удалось подтвердить сохранение.';}
-     finally{if(alive()&&!stale)for(const el of [label,price,enabled,save,upload,restore])el.disabled=false;}
-    });
-   }
-  }catch{if(alive())status.textContent='Настройки недоступны.';}
- });
 }

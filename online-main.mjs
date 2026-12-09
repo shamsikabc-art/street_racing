@@ -1,44 +1,46 @@
+import {attachOriginalTracksDakar} from './original-tracks-dakar.mjs?v=local-layout-1-admin-v51-extended';
 import {attachSystemSafety} from './system-safety.mjs?v=1-rules-apply-v62-qa-sim-v62';
 import {attachOwnUnlocks} from './owner-unlocks.mjs?v=1';
-import {attachV62RaceSpeed} from './race-speed.mjs?v=1-shared-save-1';
+import {attachV62RaceSpeed} from './race-speed.mjs?v=1-shared-save-1-admin-v51-extended';
 import {attachV62Bodies} from './car-bodies.mjs?v=1-wheel-layout-2-add-cars-v62';
-import {attachV62VisualOptions} from './visual-options.mjs?v=1-shared-save-1-parity-captions-1-controls-v62';
+import {attachV62VisualOptions} from './visual-options.mjs?v=1-shared-save-1-parity-captions-1-controls-v62-admin-v51-extended';
 import {attachV62Masks} from './car-masks.mjs?v=1-bodies-1-add-cars-v62';
 import {attachV62Support} from './support.mjs?v=1-inbox-v62';
 import {attachV62Mail} from './mail.mjs?v=2-bundle-rim-reward-mail-v62-cup-car-v62';
 import {attachV62Accounts} from './v62-accounts.mjs?v=2-owner-shared-tank-unlocks-v62-car-grant-v62-contract-refresh-v62-reset-preview-v62-reset-contract-v1';
 import {attachV62Diagnostics} from './diagnostics.mjs?v=1';
-import {attachBankAdmin} from './bank-admin.mjs?v=owner-google-1-v62-admin-advanced-1-vip-case-1-exact-v62-1-original-profile-shell-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-controls-v62-status-v62-spec-v62-inbox-v62-move-v62';
+import {attachBankAdmin} from './bank-admin.mjs?v=owner-google-1-v62-admin-advanced-1-vip-case-1-exact-v62-1-original-profile-shell-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-controls-v62-status-v62-spec-v62-inbox-v62-move-v62-admin-v51-extended';
 import {makeCheckpointSync} from './checkpoint.mjs?v=resume-1-reset-contract-v1';
-import {createCloudQuestUI,mountQuestAdmin} from './quest-controls.mjs?v=1-v62-admin-shared-save-1';
+import {createCloudQuestUI} from './quest-controls.mjs?v=1-v62-admin-shared-save-1';
 import {accountKeys,bindGoogle,googleMarker,googleReturnState,liveAuthOptions,useClosedAuth,wantsResume} from './closed-auth.mjs?v=1';
 import {mountResponsiveArena} from './arena-responsive.mjs?v=rules-v62';
 import {mountOnlineArena} from './arena-client.mjs?v=arena-gold-2-district-1-dakar-1-meter-1-cup-1-arena-prize-1-v62-race-cup-wins-unlimited-v62-track-pool-v62';
-import {attachV62CustomCups} from './custom-cups.mjs?v=1-cup-editor-v62-cup-visibility-v62-cup-dates-v62-cup-eligibility-v62-cup-car-v62-cup-create-options-v62-cup-cross-week-v62';
+import {attachV62CustomCups} from './custom-cups.mjs?v=1-cup-editor-v62-cup-visibility-v62-cup-dates-v62-cup-eligibility-v62-cup-car-v62-cup-create-options-v62-cup-cross-week-v62-admin-v51-extended-cup-delete-v1-cup-inline-confirm-v2-prizes-100-v1';
 import {createCups} from './cups.mjs?v=1-custom-feed-1-cup-wins-unlimited-v62-reward-mail-v62-cup-cross-week-v62';
-import {attachV62FuelAdmin} from './fuel-admin.mjs?v=1-original-sections-1-shared-save-1';
-import {makeFuelApi} from './fuel-api.mjs?v=1-pack-admin';
+import {attachV62FuelAdmin} from './fuel-admin.mjs?v=1-original-sections-1-shared-save-1-admin-v51-extended';
+import {makeFuelApi} from './fuel-api.mjs?v=1-pack-admin-admin-v51-extended';
 import {makeSharedTank,makeMeteredStreet,fuelMessage} from './online-tank.mjs?v=1-pack-admin-garage-car-1-add-routes-v62-street-availability-v62';
 import {createDakarTransport} from './dakar.mjs?v=1-add-routes-v62-stage-availability-v62';
 import {makeOnlineApi} from './online-api.mjs?v=cup-car-v62';
-import {attachArenaBoard} from './arena-board.mjs?v=1';
-import {attachStreetParts} from './street-parts.mjs?v=1-parity-parts-1-arena-garage-1';
+import {attachArenaBoard} from './arena-board.mjs?v=1-arena-week-reset-v1';
+import {attachStreetParts} from './street-parts.mjs?v=1-parity-parts-1-arena-garage-1-admin-v51-extended';
 import {createBankExchange} from './bank-exchange.mjs?v=1';
 import {attachVipCase} from './vip-case.mjs?v=1-original-sections-1-shared-save-1-bank-v62-original-original-bg-reward-mail-v62';
-import {attachStoreEconomy} from './store-economy.mjs?v=1-bank-v62-original-original-bg';
+import {attachStoreEconomy} from './store-economy.mjs?v=1-bank-v62-original-original-bg-admin-v51-extended';
 import {attachStyle} from './style-v62.mjs?v=1';
-import {attachLiveQuests,attachLiveQuestAdmin} from './live-quests.mjs?v=live-quests-2-quest-reconcile-v62-contract-refresh-v62';
+import {attachLiveQuests,attachLiveQuestAdmin} from './live-quests.mjs?v=live-quests-2-quest-reconcile-v62-contract-refresh-v62-admin-v51-extended';
 import {attachDaily} from './daily-v62.mjs?v=daily-v62-1';
-import {mountWeeklyQuests} from './weekly.mjs?v=weekly-1-quest-reconcile-v62';
-import {attachSharedTuning} from './tuning.mjs?v=shared-tuning1-v62-admin-shared-save-1';
-import {attachCashPromo} from './promo.mjs?v=promo-1-v62-admin-reward-mail-v62';
-import {attachDesignControls} from './design.mjs?v=design-1-v62-admin-shared-save-1-v62-audio-1-original-bg-controls-v62';
-import {attachSharedCatalog} from './catalog.mjs?v=catalog-1-v62-admin-shared-save-1-filters-v62-add-cars-v62-status-v62-spec-v62-move-v62-car-retirement-v62';
+import {mountWeeklyQuests} from './weekly.mjs?v=weekly-1-quest-reconcile-v62-editor-v1';
+import {attachSharedTuning} from './tuning.mjs?v=shared-tuning1-v62-admin-shared-save-1-admin-v51-extended';
+import {attachOriginalTuningAdmin} from './tuning-original-admin.mjs?v=original-v62-1-admin-v51-extended';
+import {attachCashPromo} from './promo.mjs?v=promo-1-v62-admin-reward-mail-v62-admin-v51-extended';
+import {attachDesignControls} from './design.mjs?v=design-1-v62-admin-shared-save-1-v62-audio-1-original-bg-controls-v62-admin-v51-extended';
+import {attachSharedCatalog} from './catalog.mjs?v=catalog-1-v62-admin-shared-save-1-filters-v62-add-cars-v62-status-v62-spec-v62-move-v62-car-retirement-v62-admin-v51-extended';
 import {makeWorldChatApi} from './world-chat.mjs?v=world-chat-1';
-import {mountRaceSettings} from './race-settings.mjs?v=shared-1-dakar-scene-1-v62-admin-shared-save-1-add-routes-v62';
+import {mountRaceSettings} from './race-settings.mjs?v=shared-1-dakar-scene-1-v62-admin-shared-save-1-add-routes-v62-admin-v51-extended';
 import {attachRecoveryUI} from './recovery-ui.mjs?v=code-1';
 import {attachEconomy} from './economy.mjs?v=1';
-import {attachStreetRules} from './street-rules.mjs?v=1-add-routes-v62-street-availability-v62';
+import {attachStreetRules} from './street-rules.mjs?v=1-add-routes-v62-street-availability-v62-admin-v51-extended';
 import {attachV62Audio} from './sounds.mjs?v=1-custom-audio-v62-effects-v62';
 import {attachV62Wheels} from './car-wheels.mjs?v=1-add-cars-v62';
 import {attachNewRoutes} from './new-routes.mjs?v=1-dakar-editor-v62';
@@ -143,6 +145,7 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
   });
   window.r7vikTuning=attachSharedTuning(client);
   attachStreetParts(client);
+  attachOriginalTuningAdmin(client);
   attachCashPromo(client);
   attachV62Mail(client);
   window.r7vikStoreEconomy=attachStoreEconomy(client,{
@@ -159,6 +162,7 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
   attachCarAudio(client);
   attachV62Audio(client);
   attachV62VisualOptions(client);
+  attachOriginalDesignPanel();
   if(!policy.direct)attachNewCars(client);
   attachSharedCatalog(client);
   window.r7vikWorldChat=makeWorldChatApi(client);
@@ -168,7 +172,7 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
   attachV62RaceSpeed(client);
   attachV62CustomCups(client);
   attachV62FuelAdmin(client);
-  if(!policy.direct){attachStreetRules(client);attachNewRoutes(client);attachTrackPool(client);attachDakarAvailability(client);}
+  if(!policy.direct){attachStreetRules(client);attachNewRoutes(client);attachTrackPool(client);attachOriginalTracksDakar(client);}
   if(!policy.direct)attachEconomy(client);
   if(endpoint.checkpointEnabled===true){
     const warnings=new Set();
@@ -363,3 +367,144 @@ if(window.isSecureContext && globalThis.supabase?.createClient){
   finally{try{sessionStorage.removeItem(googleMarker);}catch{}}
  }
 }
+
+function attachOriginalDesignPanel(w=window,d=document) {
+ const fontPairs=Object.freeze({
+  system:'inherit',sans:'"Segoe UI", Roboto, sans-serif',mono:'"Courier New", monospace',
+  serif:'Georgia, serif',sport:'Impact, "Arial Black", sans-serif'
+ });
+ const storedFont=Object.fromEntries(Object.entries(fontPairs).map(([k,v])=>[v,k]));
+ const design=w.r7vikStockDesignOptions,typography=w.r7vikStockTypographyOptions;
+ const who=()=>w.r7vikBankAdminAccount?.()??null;
+ const toast=text=>w.showToast?.(text);
+ const sourceModel=()=>w.r7vikOriginalDesignDefaults?.();
+ const background=/^data:image\/(?:webp;base64,UklGR|png;base64,iVBORw0KGgo)[A-Za-z0-9+/]+={0,2}$/;
+ const isImage=k=>k.endsWith('Bg')||k==='vikiAvatar'||k.startsWith('btnImg.');
+ const isIcon=k=>k.startsWith('stat.')||k.startsWith('specIcon.')||k.startsWith('btnIcon.');
+ const valid=(k,v)=>{
+  if(v===null)return true;
+  if(typeof v!=='string')return false;
+  if(isImage(k)||(isIcon(k)&&v.startsWith('data:')))return v.length<=(isIcon(k)?40000:210000)&&background.test(v);
+  if(k.startsWith('color.'))return /^#[a-f0-9]{6}$/i.test(v);
+  if(k.startsWith('font.'))return Object.hasOwn(fontPairs,v);
+  if(v!==v.trim()||/[\x00-\x1f\x7f-\x9f<>&"'`\u202a-\u202e\u2066-\u2069]/u.test(v))return false;
+  if(k!=='gameTitle'&&/[/\\]/u.test(v))return false;
+  return isIcon(k)?[...v].length<=12:!!v&&[...v].length<=45;
+ };
+ async function open() {
+  const host=d.getElementById('r7vik-v62-reference-adminDesignList');
+  if(!host||!design||!typography||!sourceModel())return;
+  const panel=host.closest('[data-v62-original-section]'),dialog=host.closest('dialog');
+  if(!panel||!dialog?.open)return;
+  const actor=who(),draft=new Map(),typoDraft=new Map(),invalid=new Set();
+  let base=null,typo=null,closed=false,writing=false,loading=0;
+  const current=()=>!closed&&host.isConnected&&dialog.open&&actor===who()&&design.current(actor);
+  const combined=(map,changes)=>({...map,...Object.fromEntries(changes)});
+  function setPreview() {
+   // Preview goes only to the verified owner's current tab; the server is
+   // never called merely because a control changed.
+   typography.preview({current,draft:typoDraft});
+   design.preview({current,draft});
+  }
+  function paint() {
+   const model=sourceModel();
+   model.typography={};
+   const stored=combined(base.values,draft),vis=combined(typo.values,typoDraft);
+   for(const key of Object.keys(model.buttons)) {
+    const cfg=model.buttons[key];
+    if(vis['label.'+key]!=null&&valid('btnText.'+key,vis['label.'+key]))cfg.text=vis['label.'+key];
+   }
+   for(const [k,v] of Object.entries(stored)){
+    if(v===null||!valid(k,v))continue;
+    const [family,field]=k.split('.');
+    if(!field){
+     if(isImage(k)||k==='gameTitle'||k==='exclusiveLabel')model[k]=v;
+    }else if(family==='stat'&&Object.hasOwn(model.statIcons,field))model.statIcons[field]=v;
+    else if((family==='specIcon'||family==='specLabel')&&Object.hasOwn(model.specConfig,field))
+     model.specConfig[field][family==='specIcon'?'icon':'label']=v;
+    else if(['btnText','btnImg','btnIcon'].includes(family)&&Object.hasOwn(model.buttons,field))
+     model.buttons[field][{btnText:'text',btnImg:'img',btnIcon:'icon'}[family]]=v;
+   }
+   for(const key of ['header','titles','cards','buttons','race']){
+    const font=vis['font.'+key],color=vis['color.'+key];
+    model.typography[key]={
+     font:Object.hasOwn(fontPairs,font)?fontPairs[font]:'inherit',
+     color:typeof color==='string'&&valid('color.'+key,color)?color:'#ffffff'
+    };
+   }
+   w.r7vikRenderOriginalDesign(host,model);
+  }
+  async function load() {
+   [base,typo]=await Promise.all([design.read(),typography.read()]);
+   return Boolean(base&&typo&&current());
+  }
+  function stage(input,k,value,map) {
+   if(!valid(k,value)){
+    invalid.add(k);input?.setCustomValidity('Проверь значение настройки.');
+    return false;
+   }
+   invalid.delete(k);input?.setCustomValidity('');
+   map.set(k,value);setPreview();
+   return true;
+  }
+  function handleValue(e){
+   if(!current()||writing||!e.target?.dataset)return;
+   const n=e.target,key=n.dataset.designVisual??n.dataset.designSlot;
+   if(!key||n.type==='file'||(n.tagName==='SELECT')!==(e.type==='change'))return;
+   const style=key.startsWith('font.')||key.startsWith('color.');
+   const value=key.startsWith('font.')?storedFont[n.value]:(n.value.trim()||(!isIcon(key)?null:''));
+   stage(n,key,value,style?typoDraft:draft);
+  }
+  host.addEventListener('input',handleValue);
+  host.addEventListener('change',handleValue);
+  host.addEventListener('change',async e=>{
+   const n=e.target,k=n.dataset?.designSlot,file=n.files?.[0];
+   if(!current()||writing||n.type!=='file'||!k||!file)return;
+   ++loading;
+   try{
+    const size=isIcon(k)?96:['garageBg','shopBg','auctionBg'].includes(k)?960:480;
+    const value=await design.image(file,size);
+    if(current()){
+     if(stage(n,k,value,draft)&&invalid.size===0)paint();
+     else toast('Проверь изменённые поля перед сохранением.');
+    }
+   }catch(error){if(current())toast(error.message||'Не удалось прочитать изображение.');}
+   finally{--loading;if(current())n.value='';}
+  });
+  host.addEventListener('click',e=>{
+   const key=e.target.closest('[data-design-clear]')?.dataset.designClear;
+   if(!current()||!key||writing||loading||invalid.size)return;
+   stage(null,key,null,draft);paint();
+  });
+  panel.addEventListener('r7vik-v62-save-design',async()=>{
+   if(!current()||writing||!base||!typo)return;
+   if(loading)return toast('Дождись обработки изображения.');
+   if(invalid.size){host.querySelector(':invalid')?.reportValidity();return;}
+   if(!draft.size&&!typoDraft.size)return toast('Нет изменений.');
+   writing=true;
+   try{
+    const saved=await design.confirm({
+     p_design:Object.fromEntries(draft),p_visual:Object.fromEntries(typoDraft),
+     p_design_revision:base.revision,p_visual_revision:typo.revision
+    });
+    if(!current())return;
+    if(!saved){
+     toast('Оформление изменилось в другом сеансе. Открой вкладку заново.');
+     return;
+    }
+    draft.clear();typoDraft.clear();
+    await typography.reload();
+    if(await load()){setPreview();paint();}
+    if(current())toast('Сохранено на сервере.');
+   }catch{if(current())toast('Сервер не подтвердил сохранение. Правки не потерялись.');}
+   finally{writing=false;}
+  });
+  dialog.addEventListener('close',()=>{
+   closed=true;draft.clear();typoDraft.clear();design.preview(null);typography.preview(null);
+  },{once:true});
+  if(await load())paint();
+  else if(current())host.textContent='Настройки оформления недоступны.';
+ }
+ w.addEventListener('r7vik-admin-open',()=>void open());
+}
+

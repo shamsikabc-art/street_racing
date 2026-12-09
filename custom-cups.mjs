@@ -1,3 +1,106 @@
+const prizeKeys=Object.freeze([['1','1 место'],['2','2–3 места'],['4','4–10 места'],['11','11–50 места'],['51','51–100 места']]);
+const prizeFields=Object.freeze([['cash','Наличные',100000],['gold','Золото',100],['vip','VIP',20]]);
+function mountPrizeEditor({target,w,d,rpc,who,current,add}){
+ const old=target.querySelector('[data-cup-prize-editor]');
+ old?.remove();
+ const pane=add(target,'details');pane.dataset.cupPrizeEditor='1';pane.className='card';
+ add(pane,'summary','Награды за 1–100 места');
+ const p=add(pane,'div','Выбери будущий турнир. После начала или записи участника суммы не меняются.');
+ p.style.cssText='font-size:11px;color:var(--muted);margin:6px 0;';
+ const choose=add(pane,'select');choose.setAttribute('aria-label','Турнир для редактирования призов');
+ choose.className='form-control';choose.disabled=true;
+ choose.style.cssText='width:100%;min-width:0;';
+ const body=add(pane,'div');
+ const note=add(pane,'div');note.setAttribute('role','status');
+ note.style.cssText='font-size:11px;color:var(--muted);margin-top:6px;';
+ const save=add(pane,'button','Сохранить награды турнира');save.type='button';save.className='btn btn-green btn-sm';save.disabled=true;
+ let rows=[],inputs=[],flight=false,loaded=false,busy=false,pending=null;
+ const own=()=>current()&&pane.isConnected&&Boolean(who);
+ const opt=(value,label)=>{const el=add(choose,'option',label);el.value=value;return el;};
+ const local=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short'});
+ const valid=x=>x&&typeof x.id==='string'&&typeof x.title==='string'&&Number.isFinite(Date.parse(x.starts_at))&&
+  Number.isSafeInteger(x.revision)&&typeof x.beginner==='boolean'&&prizeKeys.every(([k])=>prizeFields.every(([v,,max])=>
+   Number.isSafeInteger(x.tiers?.[k]?.[v])&&x.tiers[k][v]>=0&&x.tiers[k][v]<=max));
+ function paint(){
+  body.replaceChildren();inputs=[];
+  const e=rows.find(x=>x.id===choose.value);
+  save.disabled=!e||busy;
+  if(!e)return;
+  for(const [tier,label] of prizeKeys){
+   const wrap=add(body,'div');wrap.style.cssText='margin-top:7px;';
+   const text=add(wrap,'strong',label);text.style.cssText='display:block;font-size:11px;color:var(--gold);';
+   const grid=add(wrap,'div');grid.className='admin-grid-3';
+   grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;';
+   const fields={};
+   for(const [field,name,max] of prizeFields){
+    const group=add(grid,'label',name);
+    group.style.cssText='display:block;font-size:11px;color:var(--muted);min-width:0;';
+    const input=add(group,'input');input.type='number';input.min='0';input.max=String(max);input.step='1';
+    input.value=String(e.tiers[tier][field]);input.required=true;input.setAttribute('aria-label',label+' · '+name);
+    input.style.cssText='display:block;width:100%;min-width:0;';
+    fields[field]=input;
+   }
+   inputs.push([tier,fields]);
+  }
+  if(e.beginner){
+   const foot=add(body,'div','В Кубке новичков сохраняется минимум 1 VIP для мест 11–100, если VIP не задан отдельно.');
+   foot.style.cssText='font-size:11px;color:var(--muted);margin:5px 0;';
+  }
+ }
+ async function load(selected='',notice=''){
+  if(!own()||flight||busy)return;
+  flight=true;choose.disabled=true;save.disabled=true;note.textContent='Загружаем турниры…';
+  try{
+   const result=await rpc('r7vik_admin_cup_prizes_list');
+   if(!own())return;
+   if(!Array.isArray(result)||!result.every(valid))throw Error('Нет расписания');
+   rows=result;choose.replaceChildren();opt('','Выбери турнир');
+   for(const event of rows)opt(event.id,event.title+' · '+local.format(new Date(event.starts_at)));
+   choose.value=rows.some(e=>e.id===selected)?selected:'';
+   loaded=true;paint();note.textContent=notice||(!rows.length?'Нет будущих турниров, доступных для изменения.':'');
+  }catch{if(own()){loaded=false;note.textContent='Награды недоступны. Сверни и открой раздел снова.';}}
+  finally{flight=false;if(own())choose.disabled=!loaded;}
+ }
+ choose.addEventListener('change',()=>{if(!busy){pending=null;paint();note.textContent='';}});
+ pane.addEventListener('toggle',()=>{if(pane.open&&!loaded)void load();});
+ save.addEventListener('click',async()=>{
+  if(!own()||flight||busy)return;
+  const event=rows.find(x=>x.id===choose.value);
+  if(!event)return;
+  let tiers={};
+  for(const [tier,fields] of inputs){
+   if(!Object.values(fields).every(input=>input.reportValidity()))return;
+   tiers[tier]=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.valueAsNumber]));
+   if(Object.values(tiers[tier]).every(x=>x===0)){note.textContent='В каждом диапазоне должна быть хотя бы одна награда.';return;}
+  }
+  const content={p_event:event.id,p_revision:event.revision,p_tiers:tiers},signature=JSON.stringify(content);
+  if(!pending||pending.signature!==signature)pending={signature,args:{...content,p_request:w.crypto.randomUUID()}};
+  busy=true;choose.disabled=save.disabled=true;
+  const fields=inputs.flatMap(([,fields])=>Object.values(fields));
+  for(const input of fields)input.disabled=true;
+  note.textContent='Сохраняем награды…';
+  let reload=null;
+  try{
+   const answer=await rpc('r7vik_admin_cup_prizes_set',pending.args);
+   if(!own())return;
+   if(['saved','already_saved'].includes(answer?.status)){
+    pending=null;reload='Награды сохранены.';void w.r7vikCups?.refresh(true);
+   }else if(['locked','conflict'].includes(answer?.status)){
+    pending=null;reload=answer.status==='locked'?'Турнир уже недоступен для редактирования.':'Награды изменены в другом сеансе. Проверь суммы.';
+   }else if(answer?.status==='invalid'){pending=null;note.textContent='Проверь суммы наград каждого места.';}
+   else throw Error('Нет подтверждения');
+  }catch{if(own())note.textContent='Нет подтверждения от сервера. Повтори тот же запрос.';}
+  finally{
+   busy=false;
+   if(own()){
+    choose.disabled=save.disabled=false;
+    for(const input of fields)input.disabled=false;
+    if(reload)void load(event.id,reload);
+   }
+  }
+ });
+}
+
 const art=[['bronze','Бронзовый спринт'],['silver','Серебро'],['gold','Золото'],['piston','Поршень'],['alpine','Альпийский'],['carbon','Карбон'],['turquoise','Бирюзовый'],['violet','Фиолетовый'],['wing','Крыло'],['crown','Корона']];
 const currencies={cash:'Наличные',gold:'Золото',vip:'VIP'};
 const limits={cash:50000,gold:50,vip:20};
@@ -10,6 +113,7 @@ const range=x=>{
 const errors={options:'Проверь точный и минимальный класс, марку, границы мощности и цену.',window:'Начало должно попасть в выбранную неделю. Длительность: от 5 минут до 7 суток.',window_week:'Сначала верни турниру полную неделю в разделе «Точные даты», затем смени неделю.',locked:'Турнир уже начался. Его условия не меняются.',stale:'Расписание изменилось. Открой турнир заново.',limit:'На эту неделю уже назначено четыре турнира.',week:'Неделя больше недоступна. Обнови расписание.',name:'Турнир с таким названием уже есть.',invalid:'Проверь название, взнос и награды.',conflict:'Запрос уже использован для другого турнира.'};
 export function attachV62CustomCups(client,w=window,d=document){
  let pending=null;
+ const mountedForms=new WeakMap();
  const account=()=>w.r7vikBankAdminAccount?.();
  const add=(host,tag,label)=>{const e=d.createElement(tag);if(label)e.textContent=label;host.appendChild(e);return e;};
  const rpc=async(name,args)=>{const r=await client.rpc(name,args);if(r.error)throw Error('Сервер не подтвердил запрос.');return r.data;};
@@ -17,102 +121,209 @@ export function attachV62CustomCups(client,w=window,d=document){
   const target=d.getElementById('r7vik-v62-adm-tourn'),who=account();
   if(!target||!who)return;
   if(pending&&pending.who!==who)pending=null;
-  d.getElementById('r7vikCustomCupAdmin')?.remove();
-  const panel=add(target,'section');panel.id='r7vikCustomCupAdmin';panel.className='card';
-  const heading=add(panel,'h3','Создать турнир 402 м');
-  add(panel,'p','Выбери одну из четырёх следующих недель: старт и финиш в понедельник в 00:00 UTC. Опубликованные турниры можно исправить до начала. Условия начавшихся турниров защищены.');
-  const result=add(panel,'p','Проверяем расписание…');result.setAttribute('role','status');
-  const current=()=>panel.isConnected&&account()===who;
-  let schedule;
-  try{schedule=await rpc('r7vik_admin_cup_schedule');}catch{if(current())result.textContent='Серверное расписание недоступно.';return;}
+  const formButton=target.querySelector('[data-v62-original-cup-create]');
+  const by=(id)=>target.querySelector('#r7vik-v62-reference-'+id);
+  const n={
+   name:by('newTournTitle'),brand:by('newTournBrand'),min:by('newTournMinHp'),max:by('newTournMaxHp'),
+   cls:by('newTournClass'),price:by('newTournMaxPrice'),from:by('newTournStart'),to:by('newTournEnd'),
+   currency:by('newTournFeeCurrency'),fee:by('newTournFeeAmount'),car:by('newTournPrizeCar'),
+   art:by('newTournTrophyArt'),preview:by('newTournTrophyPreview'),
+   gold:by('newTournP1Gold'),cash:by('newTournP1Cash'),vip:by('newTournP1Vip')
+  };
+  const list=by('adminTournList');
+  if(!list||!formButton||Object.values(n).some(el=>!el))return;
+  const panel=formButton.parentElement;
+  mountedForms.get(panel)?.abort();
+  const listeners=new AbortController();
+  mountedForms.set(panel,listeners);
+  const listen=(node,event,handler)=>node.addEventListener(event,handler,{signal:listeners.signal});
+  panel.querySelector('[data-v62-cup-status]')?.remove();
+  panel.querySelector('[data-v62-cup-cancel]')?.remove();
+  const result=add(panel,'div');
+  result.dataset.v62CupStatus='1';result.setAttribute('role','status');
+  result.style.cssText='font-size:11px;color:var(--muted);margin-top:4px';
+  result.textContent='Проверяем расписание…';
+  const current=()=>panel.isConnected&&!listeners.signal.aborted&&account()===who;
+  const fields=Object.entries(n).filter(([id])=>id!=='preview').map(([,el])=>el);
+  formButton.disabled=true;
+  for(const field of fields)field.disabled=true;
+  let schedule,removalFeed;
+  try{[schedule,removalFeed]=await Promise.all([rpc('r7vik_admin_cup_schedule'),rpc('r7vik_admin_cup_remove_list').catch(()=>null)]);}catch{
+   if(current())result.textContent='Серверное расписание недоступно. Закрой и открой админку.';
+   return;
+  }
   if(!current())return;
-  if(schedule?.status!=='ready'||!Array.isArray(schedule.weeks)||!Array.isArray(schedule.cups)){result.textContent='Серверное расписание недоступно.';return;}
+  if(schedule?.status!=='ready'||!Array.isArray(schedule.weeks)||!Array.isArray(schedule.cups)){
+   result.textContent='Серверное расписание недоступно.';return;
+  }
   result.textContent=notice;
   let editing=null;
-  const form=add(panel,'form'), fields=add(form,'fieldset');
-  const input=(title,tag='input')=>{
-   const el=add(add(fields,'label',title+' '),tag);el.setAttribute('aria-label',title);return el;
-  };
-  const number=(title,max)=>{const el=input(title);el.type='number';el.min='0';el.max=String(max);el.step='1';el.value='0';el.required=true;return el;};
-  const select=(title,choices)=>{const el=input(title,'select');el.required=true;for(const [v,t] of choices)add(el,'option',t).value=String(v);return el;};
-  const name=input('Название');name.required=true;name.minLength=3;name.maxLength=50;
-  const week=select('Неделя',schedule.weeks.map(x=>[x.week,range(x)+' · '+x.count+'/4']));
-  schedule.weeks.forEach((x,i)=>{week.options[i].disabled=x.count>=4;});week.value=String(schedule.weeks.find(x=>x.count<4)?.week??'');
-  const cls=select('Минимальный класс',['D','C','B','A','S','X'].map(v=>[v,v+' и выше']));
-  const respect=number('Респект',100000);
-  const currency=select('Валюта взноса',Object.entries(currencies));
-  const fee=number('Взнос (0 = бесплатно)',limits.cash);
-  currency.addEventListener('change',()=>{fee.max=String(limits[currency.value]);});
-  const cash=number('Первое место: наличные',100000),gold=number('Золото',50),vip=number('VIP',20);
-  add(fields,'p','2–3 места: 50% · 4–10 места: 25% · Кубок: топ-10.');
-  const trophy=select('Кубок',art);
-  const createOptions=add(fields,'details');
-  add(createOptions,'summary','Даты, допуск и призовая машина');
-  add(createOptions,'p','Необязательные условия. Начало в выбранную неделю (UTC), конец может быть на следующей.');
   const classes=['D','C','B','A','S','X'];
-  const settingsField=(title,tag='input')=>{
-   const el=add(add(createOptions,'label',title+' '),tag);el.setAttribute('aria-label',title);return el;
+  const number=(el,min,max)=>{
+   el.min=String(min);el.max=String(max);el.step='1';el.required=true;
   };
-  const makeNum=(title,max)=>{
-   const el=settingsField(title);el.type='number';el.min='0';el.max=String(max);el.step='1';el.value='0';return el;
-  };
-  const timeFrom=settingsField('Начало при создании (UTC)');timeFrom.type='datetime-local';
-  const timeTo=settingsField('Конец при создании (UTC)');timeTo.type='datetime-local';
-  const newBrand=settingsField('Марка при создании');newBrand.maxLength=32;
-  const newMin=makeNum('Мин. мощность при создании',10000),newMax=makeNum('Макс. мощность при создании',10000),newPrice=makeNum('Макс. цена по ценнику при создании',1000000000);
-  const newExact=settingsField('Только класс при создании','select');
-  const newCar=settingsField('Призовая машина при создании','select');
+  number(n.min,0,10000);number(n.max,0,10000);number(n.price,0,1000000000);
+  number(n.fee,0,limits[n.currency.value]||limits.cash);
+  number(n.cash,0,100000);number(n.gold,0,50);number(n.vip,0,20);
+  n.name.minLength=3;n.name.maxLength=50;n.name.required=true;
+  listen(n.currency,'change',()=>{n.fee.max=String(limits[n.currency.value]);});
+  const opt=(select,value,label)=>{const el=add(select,'option',label);el.value=value;return el;};
+  const brandNames=(w.getAllCarBrands?.()||[]).filter(x=>typeof x==='string'&&x.length<=32);
+  const existingBrand=n.brand.value;
+  n.brand.replaceChildren();opt(n.brand,'','Любая марка');
+  for(const name of new Set(brandNames))opt(n.brand,name,name);
+  n.brand.value=brandNames.includes(existingBrand)?existingBrand:'';
   const modelOptions=(schedule.prize_cars||[]).filter(x=>/^[a-z0-9_]{2,64}$/.test(x.id)&&typeof x.name==='string');
-  add(newExact,'option','Без точного класса').value='';
-  for(const x of classes)add(newExact,'option',x).value=x;
-  add(newCar,'option','Без машины').value='';
-  for(const x of modelOptions)add(newCar,'option',x.name).value=x.id;
-  const utc=value=>value?new Date(value+'Z').toISOString():null;
-  const validateOptions=()=>{
-   if(Boolean(timeFrom.value)!==Boolean(timeTo.value)){result.textContent=errors.window;return;}
-   let from=null,to=null;
-   try{from=utc(timeFrom.value);to=utc(timeTo.value);}catch{result.textContent=errors.window;return;}
-   const rangeWeek=schedule.weeks.find(x=>x.week===Number(week.value));
-   if(from&&(!rangeWeek||Date.parse(from)<Date.parse(rangeWeek.starts_at)||Date.parse(from)>=Date.parse(rangeWeek.ends_at)||Date.parse(to)-Date.parse(from)>604800000||Date.parse(to)-Date.parse(from)<300000)){
-    result.textContent=errors.window;return;
-   }
-   const lo=Number(newMin.value),hi=Number(newMax.value),cap=Number(newPrice.value);
-   const classOk=!newExact.value||classes.indexOf(newExact.value)>=classes.indexOf(cls.value);
-   if(!classOk||(hi>0&&hi<lo)){result.textContent=errors.options;return;}
-   return {p_opens:from,p_closes:to,p_brand:newBrand.value.trim(),p_min_hp:lo,p_max_hp:hi,
-    p_max_price:cap,p_exact:newExact.value||null,p_car:newCar.value||null};
+  const oldCar=n.car.value;
+  n.car.replaceChildren();opt(n.car,'','Без машины');
+  const auction=w.r7vikCarSection?.('auction');
+  const allowed=new Map(modelOptions.map(model=>[model.id,model.name]));
+  const shownCars=Array.isArray(auction)?auction.filter(car=>allowed.has(car.id)):modelOptions.filter(car=>car.id.startsWith('auc_'));
+  for(const car of shownCars)opt(n.car,car.id,'🔨 '+allowed.get(car.id)+(car.cls?' ('+car.cls+')':''));
+  if(shownCars.some(x=>x.id===oldCar))n.car.value=oldCar;
+  const existingArt=n.art.value;
+  n.art.replaceChildren();opt(n.art,'','Стандартный кубок по месту');
+  for(const [id,title] of art)opt(n.art,id,w.tournamentTrophyArt?.(id)?.name||title);
+  if(art.some(([id])=>id===existingArt))n.art.value=existingArt;
+  const refreshPreview=()=>{
+   const trophy=w.tournamentTrophyArt?.(n.art.value);
+   n.preview.replaceChildren();
+   if(!trophy)return;
+   const visual=add(n.preview,'div');visual.className='tourn-trophy-preview';
+   const picture=add(visual,'img');picture.className='tourn-trophy-img';picture.width=picture.height=256;
+   picture.loading='lazy';picture.decoding='async';picture.alt='';picture.src=trophy.url;
+   const label=add(visual,'div');add(label,'span','Выбранный кубок');add(label,'strong',trophy.name);
   };
-  const preview=add(fields,'button','Проверить условия');preview.type='submit';preview.className='btn btn-primary btn-sm';
-  const cancelEdit=add(fields,'button','Отменить редактирование');cancelEdit.type='button';cancelEdit.className='btn btn-sm';cancelEdit.hidden=true;
-  const review=add(form,'section');review.hidden=true;
-  const desc=add(review,'p');
-  const commit=add(review,'button','Создать турнир');commit.type='button';commit.className='btn btn-primary btn-sm';
-  const back=add(review,'button','Изменить черновик');back.type='button';back.className='btn btn-sm';
-  const list=d.getElementById('r7vik-v62-reference-adminTournList')||add(panel,'div');
+  listen(n.art,'change',refreshPreview);
+  refreshPreview();
+  const cancelEdit=add(panel,'button','Отменить редактирование');
+  cancelEdit.dataset.v62CupCancel='1';cancelEdit.type='button';cancelEdit.className='btn btn-secondary btn-sm';cancelEdit.hidden=true;
   list.querySelector('[data-r7vik-published-cups]')?.remove();
+  list.querySelector('[data-cup-deleted]')?.remove();
   const published=add(list,'section');published.dataset.r7vikPublishedCups='1';
-  const editButtons=[], visibilityButtons=[];
-  let changingVisibility=false;
-  const setEditing=c=>{
-   editing=c;
-   createOptions.hidden=!!c;
-   createOptions.querySelectorAll('input,select').forEach(el=>el.disabled=!!c);
-   visibilityButtons.forEach(b=>b.disabled=!!c);
-   heading.textContent=c?'Редактировать турнир 402 м':'Создать турнир 402 м';
-   cancelEdit.hidden=!c;
-   name.value=c?.title??'';cls.value=c?.min_class??'D';respect.value=String(c?.respect??0);
-   currency.value=c?.currency??'cash';fee.max=String(limits[currency.value]);fee.value=String(c?.fee??0);
-   cash.value=String(c?.cash??0);gold.value=String(c?.gold??0);vip.value=String(c?.vip??0);
-   trophy.value=c?.art??art[0][0];
-   schedule.weeks.forEach((v,i)=>{week.options[i].disabled=v.count>=4&&v.week!==c?.week;});
-   week.value=String(c?.week??schedule.weeks.find(x=>x.count<4)?.week??'');
+  const editButtons=[],visibilityButtons=[];
+  let changingVisibility=false,openConfirmation=null;
+  const deleted=add(list,'details');deleted.dataset.cupDeleted='1';deleted.hidden=true;
+  add(deleted,'summary','Удалённые турниры');
+  const placeEdition=hidden=>{
+   if(!hidden)return published;
+   deleted.hidden=false;
+   return deleted;
   };
-  cancelEdit.addEventListener('click',()=>{if(current()&&!pending)setEditing(null);});
+  const bindVisibilityConfirmation=(row,button,hidden,task)=>{
+   const confirmation=add(row,'div');
+   confirmation.hidden=true;confirmation.dataset.cupConfirm='1';
+   confirmation.setAttribute('role','group');
+   confirmation.style.marginTop='8px';
+   const prompt=add(confirmation,'p',hidden?'Вернуть турнир в расписание?':'Убрать турнир из расписания? Его можно вернуть.');
+   prompt.style.margin='0 0 6px';
+   const yes=add(confirmation,'button',hidden?'Да, вернуть':'Да, убрать');
+   const no=add(confirmation,'button','Отмена');
+   yes.type=no.type='button';yes.className=button.className;no.className='btn btn-secondary btn-sm';
+   yes.style.marginRight='6px';
+   const clear=()=>{
+    confirmation.hidden=true;
+    if(openConfirmation===clear)openConfirmation=null;
+   };
+   const allowed=()=>current()&&!pending&&!editing&&!changingVisibility&&!button.disabled;
+   listen(button,'click',()=>{
+    if(!allowed())return;
+    if(openConfirmation===clear){clear();return;}
+    openConfirmation?.();openConfirmation=clear;
+    confirmation.hidden=false;yes.focus({preventScroll:true});
+   });
+   listen(no,'click',()=>{
+    clear();button.focus({preventScroll:true});
+   });
+   listen(yes,'click',async()=>{
+    if(confirmation.hidden||openConfirmation!==clear||!allowed())return;
+    yes.disabled=no.disabled=true;
+    try{await task();}
+    finally{if(current()){yes.disabled=no.disabled=false;}}
+   });
+  };
+  // Until the schedule is confirmed, no control can issue a write. An existing
+  // pending request locks values but allows one idempotent retry after a lost response.
+  const configure=()=>{
+   const busy=Boolean(pending?.busy);
+   const locked=Boolean(pending);
+   const oldRules=new Set([n.brand,n.min,n.max,n.cls,n.price,n.from,n.to,n.car]);
+   for(const field of fields)field.disabled=locked||(!!editing&&oldRules.has(field));
+   formButton.disabled=busy;
+   formButton.textContent=editing?'+ Сохранить турнир':'+ Добавить турнир';
+   cancelEdit.hidden=!editing;
+   cancelEdit.disabled=locked;
+   editButtons.forEach(b=>b.disabled=locked);
+   visibilityButtons.forEach(b=>b.disabled=locked||!!editing||changingVisibility);
+   if((locked||editing)&&!changingVisibility)openConfirmation?.();
+  };
+  const draft=()=>fields.map(el=>[el,el.value]);
+  let beforeEdit=null;
+  const setEditing=c=>{
+   if(c&&!editing)beforeEdit=draft();
+   if(!c&&beforeEdit){for(const [el,value] of beforeEdit)el.value=value;beforeEdit=null;}
+   editing=c;
+   if(c){
+    n.name.value=c.title;n.brand.value=c.brand_filter??'';n.min.value=String(c.min_hp??0);
+    n.max.value=String(c.max_hp??0);n.cls.value=c.exact_class??'ALL';n.price.value=String(c.max_price??0);
+    n.from.value=localStamp(c.starts_at);n.to.value=localStamp(c.ends_at);
+    n.currency.value=c.currency;n.fee.value=String(c.fee);n.cash.value=String(c.cash);
+    n.gold.value=String(c.gold);n.vip.value=String(c.vip);n.art.value=c.art??'';n.car.value=c.prize_car??'';
+   }
+   n.fee.max=String(limits[n.currency.value]);
+   configure();refreshPreview();
+  };
+  listen(cancelEdit,'click',()=>{if(current()&&!pending)setEditing(null);});
+  const removable=new Map(Array.isArray(removalFeed)?removalFeed.map(x=>[x.id,x]):[]);
+  const addRemoval=(row,edition)=>{
+   if(!edition)return;
+   const button=add(row,'button',edition.hidden?'Вернуть':'Удалить');
+   button.type='button';
+   button.className=edition.hidden?'btn btn-secondary btn-sm':'btn btn-danger btn-sm';
+   button.dataset.cupRemove=edition.id;
+   if(edition.hidden)add(row,'div','Снят с расписания');
+   if(edition.locked&&!edition.hidden){
+    button.disabled=true;
+    button.title='Есть участники или результаты';
+    add(row,'div','Есть участники или результаты. Удаление недоступно.');
+    return;
+   }
+   visibilityButtons.push(button);
+   let nonce=null;
+   bindVisibilityConfirmation(row,button,edition.hidden,async()=>{
+    changingVisibility=true;
+    [...editButtons,...visibilityButtons].forEach(b=>b.disabled=true);
+    nonce??=w.crypto.randomUUID();
+    try{
+     const answer=await rpc('r7vik_admin_cup_remove',{p_event:edition.id,p_revision:edition.revision,p_hidden:!edition.hidden,p_request:nonce});
+     if(['saved','already_saved'].includes(answer?.status)){
+      void w.r7vikCups?.refresh(true);
+      if(current())await mount(edition.hidden?'Турнир возвращён в расписание.':'Турнир удалён из расписания.');
+     }else if(answer?.status==='locked'){
+      if(current())await mount('Есть участники или результаты. Турнир не удалён.');
+     }else if(['conflict','missing','invalid'].includes(answer?.status)){
+      if(current())await mount(errors.stale);
+     }else throw Error('Нет подтверждения изменения');
+    }catch{if(current())result.textContent='Нет подтверждения. Можно повторить действие.';}
+    finally{changingVisibility=false;if(current())configure();}
+   });
+  };
+  for(const edition of removable.values()){
+   if(edition.custom)continue;
+   const row=add(placeEdition(edition.hidden),'div');
+   row.style.cssText='background:#0b0d12;border:1px solid var(--gold);border-radius:8px;padding:7px;margin-bottom:6px;font-size:11px;';
+   add(row,'strong',edition.title);
+   add(row,'div',range(edition));
+   addRemoval(row,edition);
+  }
   for(const c of schedule.cups){
-   const row=add(published,'div');
+   const edition=removable.get(c.id);
+   const isHidden=edition?.hidden??c.retired===true;
+   const row=add(placeEdition(isHidden),'div');
    row.style.cssText='background:#0b0d12;border:1px solid var(--gold);border-radius:8px;padding:7px;margin-bottom:6px;font-size:11px;';
    add(row,'strong',c.title);
    add(row,'div',range(c)+' · класс '+c.min_class+' и выше');
+   if(isHidden&&edition){addRemoval(row,edition);continue;}
    if(c.editable){
     const button=add(row,'button','Редактировать');button.type='button';button.className='btn btn-secondary btn-sm';
     button.dataset.cupEdit=c.id;editButtons.push(button);
@@ -281,13 +492,13 @@ export function attachV62CustomCups(client,w=window,d=document){
     saveDates.addEventListener('click',()=>void commitDates(false));
     resetDates?.addEventListener('click',()=>void commitDates(true));
    }
-   if(c.can_change_visibility){
+   if(removable.has(c.id))addRemoval(row,removable.get(c.id));
+   else if(c.can_change_visibility){
     const button=add(row,'button',c.retired?'Вернуть в расписание':'Снять с расписания');
     button.type='button';button.className=c.retired?'btn btn-secondary btn-sm':'btn btn-danger btn-sm';
     visibilityButtons.push(button);
     let request=null;
-    button.addEventListener('click',async()=>{
-     if(!current()||pending||editing||changingVisibility)return;
+    bindVisibilityConfirmation(row,button,c.retired,async()=>{
      changingVisibility=true;
      [...editButtons,...visibilityButtons].forEach(b=>b.disabled=true);
      request??=w.crypto.randomUUID();
@@ -304,55 +515,91 @@ export function attachV62CustomCups(client,w=window,d=document){
     });
    }
   }
-  function show(args){
-   const x=schedule.weeks.find(v=>v.week===args.p_week);
-   desc.textContent=[args.p_title,args.p_opens?range({starts_at:args.p_opens,ends_at:args.p_closes,exact_window:true}):x?range(x):'Неделя № '+args.p_week,
-    args.p_exact?'только класс '+args.p_exact:'класс '+args.p_min_class+' и выше',args.p_respect+' Респекта',
-    args.p_brand?'марка: '+args.p_brand:null,args.p_min_hp||args.p_max_hp?'мощность: '+args.p_min_hp+(args.p_max_hp?'–'+args.p_max_hp:' и выше')+' л.с.':null,
-    args.p_max_price?'цена по ценнику: до '+args.p_max_price:null,args.p_car?'призовая машина: '+modelOptions.find(m=>m.id===args.p_car)?.name:null,
-    args.p_fee?'взнос '+args.p_fee+' ('+currencies[args.p_currency]+')':'бесплатно',
-    '1-е место: '+args.p_cash+' $ / '+args.p_gold+' золота / '+args.p_vip+' VIP',
-    'кубок «'+art.find(v=>v[0]===args.p_art)[1]+'»'].filter(Boolean).join(' · ');
-   commit.textContent=pending.edit?'Сохранить турнир':'Создать турнир';
-   [...editButtons,...visibilityButtons].forEach(b=>b.disabled=true);
-   back.disabled=pending.sent;fields.disabled=true;review.hidden=false;
+  function localStamp(stamp){
+   const time=new Date(stamp),local=t=>String(t).padStart(2,'0');
+   if(!Number.isFinite(+time))return '';
+   return [time.getFullYear(),local(time.getMonth()+1),local(time.getDate())].join('-')+'T'+
+    [local(time.getHours()),local(time.getMinutes())].join(':');
   }
-  if(pending){if(pending.edit)setEditing(schedule.cups.find(x=>x.id===pending.args.p_id)||null);show(pending.args);if(pending.sent)result.textContent='Если ответ не дошёл, повтори тот же запрос.';}
-  form.addEventListener('submit',e=>{
-   e.preventDefault();if(!current()||pending||changingVisibility||!form.reportValidity())return;
-   const title=name.value.trim();
-   if(!/^[-A-Za-zА-Яа-яЁё0-9 .:_№+/]{3,50}$/u.test(title)||!/[A-Za-zА-Яа-яЁё0-9]/u.test(title)||Number(cash.value)+Number(gold.value)+Number(vip.value)===0){
-    result.textContent='Введи название из 3–50 букв, цифр или простых символов и ненулевую награду.';return;
+  function dateWindow(){
+   if(Boolean(n.from.value)!==Boolean(n.to.value))return null;
+   if(!n.from.value){
+    const week=schedule.weeks.find(x=>x.count<4);
+    return week?{p_week:week.week,p_opens:null,p_closes:null}:null;
    }
-   const details=editing?{p_id:editing.id,p_revision:editing.revision}:validateOptions();
-   if(!details)return;
-   pending={who,edit:!!editing,sent:false,busy:false,args:{...details,p_title:title,p_week:Number(week.value),p_min_class:cls.value,p_respect:Number(respect.value),
-    p_currency:currency.value,p_fee:Number(fee.value),p_cash:Number(cash.value),p_gold:Number(gold.value),p_vip:Number(vip.value),
-    p_art:trophy.value,p_request:w.crypto.randomUUID()}};
-   result.textContent='';show(pending.args);
-  });
-  back.addEventListener('click',()=>{if(!pending||pending.sent)return;pending=null;review.hidden=true;fields.disabled=false;editButtons.forEach(b=>b.disabled=false);visibilityButtons.forEach(b=>b.disabled=!!editing);});
-  commit.addEventListener('click',async()=>{
-   if(!current()||!pending||pending.busy)return;
+   const opens=new Date(n.from.value),closes=new Date(n.to.value),duration=closes-opens;
+   if(localStamp(opens)!==n.from.value||localStamp(closes)!==n.to.value||duration<300000||duration>604800000)return null;
+   const week=schedule.weeks.find(x=>opens>=new Date(x.starts_at)&&opens<new Date(x.ends_at)&&x.count<4);
+   if(!week)return null;
+   return {p_week:week.week,p_opens:opens.toISOString(),p_closes:closes.toISOString()};
+  }
+  function argumentsForSave(){
+   if(!fields.every(el=>el.reportValidity()))return null;
+   const title=n.name.value.trim();
+   if(!/^[-A-Za-zА-Яа-яЁё0-9 .:_№+/]{3,50}$/u.test(title)||!/[A-Za-zА-Яа-яЁё0-9]/u.test(title)||+n.cash.value + +n.gold.value + +n.vip.value===0){
+    result.textContent='Введи название из 3–50 букв, цифр или простых символов и ненулевую награду.';return null;
+   }
+   const base={p_title:title,p_min_class:editing?.min_class??'D',p_respect:editing?.respect??0,
+    p_currency:n.currency.value,p_fee:+n.fee.value,p_cash:+n.cash.value,p_gold:+n.gold.value,p_vip:+n.vip.value,
+    // An online custom edition requires an art ID. Bronze is the existing
+    // online fallback whenever no specific trophy is configured in this form.
+    p_art:n.art.value||art[0][0],p_request:w.crypto.randomUUID()};
+   if(editing)return {...base,p_id:editing.id,p_revision:editing.revision,p_week:editing.week};
+   const timing=dateWindow();
+   if(!timing){result.textContent='Укажи начало в одной из четырёх следующих недель с доступным местом и окончание через 5 минут–7 суток.';return null;}
+   if(+n.max.value!==0&&+n.max.value<+n.min.value){result.textContent=errors.options;return null;}
+   const exact=classes.includes(n.cls.value)?n.cls.value:null;
+   return {...base,...timing,p_brand:n.brand.value,p_min_hp:+n.min.value,p_max_hp:+n.max.value,
+    p_max_price:+n.price.value,p_exact:exact,p_car:n.car.value||null};
+  }
+  if(pending){
+   const a=pending.args;
+   if(pending.edit){
+    const saved=schedule.cups.find(x=>x.id===a.p_id);
+    if(saved)setEditing(saved);
+   }else{
+    n.from.value=a.p_opens?localStamp(a.p_opens):'';n.to.value=a.p_closes?localStamp(a.p_closes):'';
+    n.brand.value=a.p_brand;n.min.value=String(a.p_min_hp);n.max.value=String(a.p_max_hp);
+    n.price.value=String(a.p_max_price);n.cls.value=a.p_exact??'ALL';n.car.value=a.p_car??'';
+   }
+   n.name.value=a.p_title;n.currency.value=a.p_currency;n.fee.value=String(a.p_fee);
+   n.cash.value=String(a.p_cash);n.gold.value=String(a.p_gold);n.vip.value=String(a.p_vip);n.art.value=a.p_art;
+   refreshPreview();
+   result.textContent='Ответ не подтверждён. Можно безопасно повторить этот же запрос.';
+  }
+  configure();
+  mountPrizeEditor({target,w,d,rpc,who,current,add});
+  listen(formButton,'click',async()=>{
+   if(!current()||pending?.busy||changingVisibility)return;
+   if(!pending){
+    const args=argumentsForSave();if(!args)return;
+    pending={who,edit:!!editing,busy:false,args};
+   }
    const cur=pending;
-   cur.sent=true;cur.busy=true;commit.disabled=true;back.disabled=true;result.textContent='Сохраняем расписание…';
+   cur.busy=true;configure();result.textContent='Сохраняем расписание…';
    try{
     const x=await rpc(cur.edit?'r7vik_admin_cup_edit':'r7vik_admin_cup_create_full',cur.args);
     if(pending!==cur||account()!==who)return;
     if((cur.edit?['saved','already_saved']:['created','already_created']).includes(x?.status)){
      pending=null;
-     if(current())void mount(cur.edit?'Изменения турнира сохранены.':'Турнир добавлен в расписание.');
+     if(current()){
+      if(cur.edit)setEditing(null);
+      else{n.name.value='';n.art.value='';refreshPreview();}
+      void mount(cur.edit?'Изменения турнира сохранены.':'Турнир добавлен в расписание.');
+     }
      void w.r7vikCups?.refresh(true);
     }else if(errors[x?.status]){
-     pending=null;if(current()){
+     pending=null;
+     if(current()){
       const msg=cur.edit&&x.status==='conflict'?errors.stale:errors[x.status];
-      if(['conflict','locked','week','limit'].includes(x.status))void mount(msg);
-      else{review.hidden=true;fields.disabled=false;editButtons.forEach(b=>b.disabled=false);visibilityButtons.forEach(b=>b.disabled=!!editing);result.textContent=msg;}
+      if(['conflict','locked','week','limit'].includes(x.status)){if(cur.edit)setEditing(null);void mount(msg);}
+      else result.textContent=msg;
      }
-    }else throw Error('Не получен результат');
-   }catch{if(current())result.textContent='Нет ответа. Повтори тот же запрос: повтор не изменит турнир дважды.';}
-   finally{cur.busy=false;if(current())commit.disabled=false;}
+    }else throw Error('Нет подтверждения');
+   }catch{if(current())result.textContent='Нет ответа. Повтори тот же запрос: второй турнир не создастся.';}
+   finally{cur.busy=false;if(current())configure();}
   });
+
  }
  w.addEventListener('r7vik-admin-open',()=>void mount());
  return {mount};

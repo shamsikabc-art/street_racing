@@ -1,4 +1,4 @@
-import {mountV62AdminShell} from './admin-shell.mjs?v=1-advanced-1-vip-case-1-exact-v62-1-original-profile-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-status-v62-spec-v62-move-v62';
+import {mountV62AdminShell} from './admin-shell.mjs?v=1-advanced-1-vip-case-1-exact-v62-1-original-profile-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-status-v62-spec-v62-move-v62-admin-v51-extended';
 export const sections=Object.freeze({all:'Весь банк',gold:'Золото',cases:'Кейсы',bundles:'Наборы'});
 const known=Object.keys(sections);
 const ownerBroker=async(req)=>{
@@ -83,7 +83,7 @@ export function attachBankAdmin(client,{win=window,doc=document,onlineAccount,re
       btn.disabled=disabled===undefined||bankWriting||Boolean(bankViewError);
       row.append(btn);frag.append(row);
     }
-    const label=element('p',bankWriting?'Сохраняю на сервере…':bankViewError||(!bankStatus?'Проверяю состояние…':'Игроки получат изменения при следующем обновлении банка.'));
+    const label=element('p',bankWriting?'Сохраняю на сервере…':bankViewError||(!bankStatus?'Проверяю состояние…':'В открытом банке статус обновляется каждые 15 секунд.'));
     if(classic)label.style.cssText='font-size:11px;color:var(--muted);';
     label.setAttribute('role','status');frag.append(label);
     if(bankViewError){
@@ -132,6 +132,73 @@ export function attachBankAdmin(client,{win=window,doc=document,onlineAccount,re
     }
   }
 
+  function mountOriginalBankControls(){
+    const panel=content.querySelector('[data-v62-original-section="city"]');
+    if(!panel)return;
+    const account=get(),stamp=dialogGeneration,epoch=generation;
+    const alive=()=>granted&&panel.isConnected&&dialogStill(account,epoch,stamp);
+    const find=name=>panel.querySelector('#'+name+',#r7vik-v62-reference-'+name);
+    const packList=find('adminBankPacksList');
+    if(packList){
+      const packs=win.r7vikBankReadonlyGoldPacks?.();
+      if(Array.isArray(packs)){
+        const frag=doc.createDocumentFragment();
+        for(const pack of packs){
+          const row=element('div');
+          row.style.cssText='display:flex; justify-content:space-between; align-items:center; background:#0b0d12; padding:5px 8px; border-radius:6px; margin-bottom:4px; font-size:11px;';
+          const desc=element('div','🪙 ');desc.append(element('strong',pack.name),' (+'+pack.gold+' за '+pack.realPrice+')');
+          const del=button('✕',()=>{});del.disabled=true;del.className='btn btn-danger btn-sm';
+          del.style.cssText='padding:2px 6px; font-size:10px;';
+          del.title='Реальные платежи выключены.';
+          row.append(desc,del);frag.append(row);
+        }
+        packList.replaceChildren(frag);
+      }
+    }
+    const gold=find('admBankExGold'),cash=find('admBankExCash');
+    if(!gold||!cash)return;
+    const fields=[gold,cash];
+    let row=null,busy=true;
+    function paint(){
+      if(!alive())return;
+      for(const input of fields){
+        input.disabled=busy||!row;
+        if(row)input.removeAttribute('title');
+      }
+      if(row){gold.value=String(row.exchangeGold);cash.value=String(row.exchangeCash);}
+    }
+    const keys=['paint','rims','tournaments','dakar','auction','exchangeGold','exchangeCash'];
+    const valid=(n,min)=>Number.isSafeInteger(n)&&n>=min&&n<=1000000;
+    const accepts=x=>x&&Number.isSafeInteger(x.revision)&&Number.isSafeInteger(x.dakarRevision)&&
+      keys.every(k=>valid(x[k],k.startsWith('exchange')?1:0));
+    async function update(){
+      if(!alive()||busy||!row)return;
+      const values=Object.fromEntries(keys.map(k=>[k,row[k]]));
+      values.exchangeGold=gold.valueAsNumber;values.exchangeCash=cash.valueAsNumber;
+      if(!valid(values.exchangeGold,1)||!valid(values.exchangeCash,100)){
+        win.showToast?.('Укажи целое количество золота и не меньше $100.');paint();return;
+      }
+      busy=true;for(const input of fields)input.disabled=true;
+      try{
+        const result=await rpc('r7vik_economy_write',{p_values:values,p_revision:row.revision,p_dakar_revision:row.dakarRevision});
+        if(!alive())return;
+        if(!['saved','unchanged','conflict'].includes(result?.result)||!accepts(result.values))throw Error();
+        row=result.values;
+        if(result.result==='conflict')win.showToast?.('Курс уже изменился. Показаны актуальные значения.');
+        if(result.result==='saved'){
+          win.showToast?.('Курс обмена сохранён.');
+          win.r7vikRefreshEconomy?.();win.r7vikRefreshBankExchange?.();
+        }
+      }catch{if(alive())win.showToast?.('Сервер не подтвердил курс обмена.');}
+      finally{busy=false;paint();}
+    }
+    for(const input of fields){
+      input.removeAttribute('onchange');input.addEventListener('change',()=>void update());
+    }
+    void rpc('r7vik_economy_read').then(initial=>{
+      if(alive()&&accepts(initial))row=initial;
+    }).catch(()=>{}).finally(()=>{busy=false;paint();});
+  }
   function showAdmin(){
     granted=true;notice.textContent='';
     const bank=element('section'),extras=element('section');
@@ -142,6 +209,7 @@ export function attachBankAdmin(client,{win=window,doc=document,onlineAccount,re
     }
     else content.replaceChildren(bank,extras);
     paintBank();void refreshBank();
+    mountOriginalBankControls();
     win.dispatchEvent(new Event('r7vik-admin-open'));
   }
   async function open(){

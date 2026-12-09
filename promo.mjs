@@ -9,7 +9,7 @@ export function attachCashPromo(client,w=window,d=document){
    return data;
   }finally{clearTimeout(timer);}
  }
- const adjust=(p)=>rpc('r7vik_cash_promo_admin',p);
+ const adjust=(p)=>rpc('r7vik_promo_v62_admin',p);
  w.r7vikRedeemOnlinePromo=async()=>{
   const input=d.getElementById('promoCodeInput'),who=account(),code=input?.value.trim().toUpperCase();
   if(!who)return w.showToast?.('Войди в онлайн-аккаунт, чтобы активировать промокод.');
@@ -29,54 +29,106 @@ export function attachCashPromo(client,w=window,d=document){
     if(result.mail_id)void w.r7vikRefreshServerMail?.(true);
     w.showToast?.(result.mail_id?'Этот промокод уже активирован. Проверь награду в почте.':'Этот промокод уже активирован.');
    }else if(result?.result==='later')w.showToast?.('Слишком много попыток. Попробуй через минуту.');
+   else if(result?.result==='locked_reward')w.showToast?.('Этот промокод отключён в новой экономике');
+   else if(result?.result==='fuel_disabled')w.showToast?.('Серверное топливо сейчас отключено.');
    else w.showToast?.('Промокод не найден или больше не действует.');
   }catch{w.showToast?.('Сервер не подтвердил активацию. Попробуй снова.');}
   finally{redeeming=false;}
  };
- const add=(p,t,v)=>{const e=d.createElement(t);if(v)e.textContent=v;p.appendChild(e);return e;};
- const btn=(p,label)=>{const b=add(p,'button',label);b.type='button';b.className='btn btn-sm btn-secondary';return b;};
- async function admin(){
-  const slot=d.getElementById('r7vikAdminSlot-promo');
-  const place=slot||d.getElementById('r7vikSharedAdminConfig');if(!place)return;
-  place.parentElement?.querySelector('#r7vikPromoAdmin')?.remove();
-  const host=d.createElement('details');host.id='r7vikPromoAdmin';if(slot){slot.appendChild(host);host.open=true;}else place.after(host);
-  add(host,'summary','Промокоды на наличку');
-  const status=add(host,'p','');status.setAttribute('role','status');
-  const form=add(host,'form'),list=add(host,'ul');
-  const input=(name,type,min,max)=>{
-   const label=add(form,'label',name+' ');label.style.display='block';
-   const f=add(label,'input');f.type=type;f.required=true;
-   if(min!==undefined){f.min=String(min);f.max=String(max);f.step='1';}
-   return f;
+ // Bind only the five controls already present in the authored v62 promo panel.
+ // No appended form, guidance, activation field, or second generator.
+ function mountPromo(){
+  const panel=d.querySelector('[data-v62-original-section="promo"]');
+  const who=account();
+  if(!panel||!who||panel.dataset.v62PromoBound)return;
+  const field=name=>panel.querySelector('#'+name+',#r7vik-v62-reference-'+name);
+  const code=field('newPromoCode'),type=field('newPromoType'),value=field('newPromoValue'),max=field('newPromoUses'),list=field('adminPromoList');
+  const buttons=[...panel.querySelectorAll('button')];
+  const generate=buttons.find(b=>b.textContent.trim()==='🎲');
+  const create=buttons.find(b=>b.textContent.trim()==='+ Создать промокод');
+  if(!code||!type||!value||!max||!list||!generate||!create)return;
+  panel.dataset.v62PromoBound='1';
+  // A literal-source shell may still contain its original local click handlers.
+  // The synced panel must never run both local and server mutations.
+  generate.removeAttribute('onclick');create.removeAttribute('onclick');
+  const live=()=>panel.isConnected&&account()===who;
+  const fields=[code,type,value,max,generate,create];
+  let busy=true,ready=false;
+  function setReady(v){
+   if(!live())return;
+   for(const f of fields){
+    f.disabled=!v;
+    if(v)f.removeAttribute('title');
+   }
+  }
+  const notify=msg=>{if(live())w.showToast?.(msg);};
+  const configure=(el,style,text)=>{
+   el.style.cssText=style;
+   if(text!==undefined)el.textContent=text;
+   return el;
   };
-  const code=input('Код','text');code.maxLength=32;code.pattern='[A-Za-z0-9\\x2d]{8,32}';code.autocomplete='off';
-  const g=btn(form,'Сгенерировать');
-  g.addEventListener('click',()=>{code.value='7VIK-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();});
-  const cash=input('Наличка','number',1,1000000),max=input('Лимит активаций','number',1,100000);
-  const save=btn(form,'Создать');save.type='submit';save.disabled=true;
+  async function mutate(args){
+   if(!live()||busy||!ready)return null;
+   busy=true;setReady(false);
+   try{
+    const reply=await adjust(args);
+    if(!live())return null;
+    if(['created','removed','existing','missing'].includes(reply?.result))await load();
+    return reply;
+   }catch{
+    notify('Сервер не подтвердил действие. Проверь код и значение награды.');
+    return null;
+   }finally{
+    busy=false;setReady(ready);
+   }
+  }
   async function load(){
    try{
-    const rows=await adjust({p_action:'list'});if(!Array.isArray(rows))throw Error();
-    list.replaceChildren();
+    const rows=await adjust({p_action:'list'});
+    if(!live())return;
+    if(!Array.isArray(rows))throw Error();
+    const frag=d.createDocumentFragment();
     for(const row of rows){
-      const li=add(list,'li',row.code+' · $'+row.cash+' · '+row.used+'/'+row.max_uses+' ');
-      const toggle=btn(li,row.enabled?'Отключить':'Включить');
-      toggle.addEventListener('click',async()=>{
-       toggle.disabled=true;
-       try{await adjust({p_action:'toggle',p_code:row.code,p_enabled:!row.enabled});await load();status.textContent='Изменение сохранено.';}
-       catch{status.textContent='Сервер не изменил промокод.';toggle.disabled=false;}
-      });
+     if(!/^[A-Z0-9-]{8,32}$/.test(row.code)||typeof row.value!=='string')continue;
+     const item=configure(d.createElement('div'),'display:flex; justify-content:space-between; align-items:center; background:#0b0d12; padding:6px 8px; border-radius:6px; margin-bottom:4px; font-size:11px;');
+     const description=d.createElement('div');
+     const label=configure(d.createElement('strong'),'color:var(--nitro);',row.code);
+     const amount=d.createElement('span');amount.textContent=row.reward_type+': '+row.value;
+     const usage=configure(d.createElement('span'),'color:var(--muted); font-size:10px;','(использован: '+row.used+'/'+(row.max_uses||'∞')+')');
+     description.append(label,' → ',amount,' ',usage);
+     const remove=configure(d.createElement('button'),'padding:2px 6px; font-size:10px;','✕');
+     remove.type='button';remove.className='btn btn-danger btn-sm';
+     remove.setAttribute('aria-label','Удалить промокод '+row.code);
+     remove.addEventListener('click',async()=>{
+      const reply=await mutate({p_action:'remove',p_code:row.code});
+      if(reply?.result==='removed')notify('Промокод удалён.');
+     });
+     item.append(description,remove);frag.append(item);
     }
-    save.disabled=false;
-   }catch{status.textContent='Промокоды недоступны. Проверь вход в админку.';}
+    list.replaceChildren(frag);
+    ready=true;
+   }catch{
+    if(!live())return;
+    ready=false;notify('Не удалось открыть список промокодов. Открой админку ещё раз.');
+   }
   }
-  form.addEventListener('submit',async e=>{
-   e.preventDefault();if(save.disabled||!form.checkValidity())return;save.disabled=true;
-   try{await adjust({p_action:'create',p_code:code.value.trim().toUpperCase(),p_cash:Number(cash.value),p_max_uses:Number(max.value)});
-    code.value='';await load();status.textContent='Промокод создан на сервере.';
-   }catch{status.textContent='Код не создан: проверь значения или выбери другой код.';save.disabled=false;}
+  generate.addEventListener('click',()=>{
+   if(!live()||busy||!ready)return;
+   const letters='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+   code.value='7VIK-'+[...w.crypto.getRandomValues(new Uint8Array(5))].map(n=>letters[n%letters.length]).join('');
   });
-  await load();
+  create.addEventListener('click',async()=>{
+   if(!live()||busy||!ready)return;
+   const p_code=code.value.trim().toUpperCase(),p_type=type.value,p_value=value.value.trim()||'1000';
+   const p_max_uses=max.value.trim()===''?0:Number(max.value);
+   if(!/^[A-Z0-9-]{8,32}$/.test(p_code))return notify('Введите или сгенерируйте код из 8–32 латинских букв, цифр и дефисов.');
+   if(!Number.isInteger(p_max_uses)||p_max_uses<0||p_max_uses>100000)return notify('Проверьте лимит активаций.');
+   const reply=await mutate({p_action:'create',p_code,p_type,p_value,p_max_uses});
+   if(!live())return;
+   if(reply?.result==='created'){code.value='';notify('🎁 Промокод '+p_code+' создан!');}
+   if(reply?.result==='existing')notify('Такой промокод уже использовался. Выберите другой код.');
+  });
+  void load().finally(()=>{busy=false;setReady(ready);});
  }
- w.addEventListener('r7vik-admin-open',()=>void admin());
+ w.addEventListener('r7vik-admin-open',mountPromo);
 }

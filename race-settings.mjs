@@ -37,23 +37,40 @@ export function mountRaceSettings(client,d=document,w=window) {
     const el=add(parent,'button',text);
     el.type='button';el.className='btn btn-sm btn-secondary';el.addEventListener('click',fn);return el;
   };
-  async function write(kind,item,value,status,control) {
-    if(writing)return;
-    const acct=w.r7vikArenaAccount?.();
-    if(rev===null||!acct){status.textContent='Не удалось загрузить настройки. Открой админку снова.';return;}
-    writing=true;control.disabled=true;
+  async function persist(kind,item,value) {
+    const account=w.r7vikArenaAccount?.();
+    if(!account||owner!==account||rev===null||writing)return 'unavailable';
+    writing=true;
     try {
-      const reply=await rpc('r7vik_race_settings_set',{p_kind:kind,p_item:item,p_value:value,p_revision:rev});
-      if(w.r7vikArenaAccount?.()!==acct)return;
-      if(reply?.saved!==true){await refresh();status.textContent='Настройки уже изменились. Открой админку заново.';return;}
+      const revision=rev;
+      const reply=await rpc('r7vik_race_settings_set',{p_kind:kind,p_item:item,p_value:value,p_revision:revision});
+      if(w.r7vikArenaAccount?.()!==account||owner!==account)return 'unavailable';
+      if(reply?.saved===false){await refresh();return 'conflict';}
+      if(reply?.saved!==true||!Number.isSafeInteger(reply.revision)||reply.revision<=revision)return 'unavailable';
+      // Force a full read after an unobserved intermediate change. A read
+      // already in flight is allowed to complete, then a fresh one starts.
+      if(inflight)await inflight;
+      if(w.r7vikArenaAccount?.()!==account||owner!==account)return 'unavailable';
       if(!await refresh()) {
         values.set(kind+':'+item,value);
+        rev=null;
         w.r7vikRefreshRaceSettings?.();
       }
-      status.textContent='Сохранено на сервере.';
-    }catch{status.textContent='Сервер не сохранил изменение. Проверь вход в админку и интернет.';}
-    finally{writing=false;control.disabled=false;}
+      return 'saved';
+    }catch{return 'unavailable';}
+    finally{writing=false;}
   }
+  async function write(kind,item,value,status,control) {
+    control.disabled=true;
+    try {
+      const result=await persist(kind,item,value);
+      if(!status.isConnected)return;
+      status.textContent=result==='saved'?'Сохранено на сервере.':
+       result==='conflict'?'Настройки уже изменились. Открой админку заново.':'Сервер не подтвердил сохранение.';
+    }finally{control.disabled=false;}
+  }
+  w.r7vikAdminRouteSettings=Object.freeze({refresh,write:(kind,item,value)=>
+    ['dakar','dakar_scene','track'].includes(kind)?persist(kind,item,value):Promise.resolve('unavailable')});
   async function upload(file, maxBytes=280000) {
     if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>12*1024*1024)throw Error('Выбери PNG, JPEG или WebP до 12 МБ.');
     const url=URL.createObjectURL(file);
@@ -71,62 +88,48 @@ export function mountRaceSettings(client,d=document,w=window) {
     }finally{URL.revokeObjectURL(url);}
   }
   w.r7vikPackRouteBackground=upload;
+  const tournamentBackgroundBound=new WeakSet();
+  function mountTournamentBackground(){
+    const panel=d.getElementById('r7vik-v62-adm-tourn');
+    const file=panel?.querySelector('[data-v62-tournament-bg-upload]');
+    const reset=panel?.querySelector('[data-v62-tournament-bg-reset]');
+    if(!file||!reset||tournamentBackgroundBound.has(file))return;
+    const actor=w.r7vikArenaAccount?.(),admin=w.r7vikBankAdminAccount?.();
+    if(!actor||!admin||rev===null)return;
+    const current=()=>file.isConnected&&panel.isConnected&&w.r7vikArenaAccount?.()===actor&&w.r7vikBankAdminAccount?.()===admin;
+    const status=add(reset.parentElement.parentElement,'div','');status.setAttribute('role','status');
+    status.style.cssText='font-size:11px;color:var(--muted);margin-top:4px';
+    let busy=false;
+    const save=async imageFile=>{
+      if(!current()||busy)return;
+      if(writing){status.textContent='Другая настройка сохраняется. Повтори действие.';file.value='';return;}
+      busy=true;file.disabled=reset.disabled=true;
+      try {
+        const payload=imageFile?await upload(imageFile):'';
+        if(!current())return;
+        if(writing){status.textContent='Другая настройка сохраняется. Повтори действие.';return;}
+        await write('track','tournament',payload,status,reset);
+      }catch(e){if(current())status.textContent=e.message||'Фон не сохранён.';}
+      finally{
+        busy=false;
+        if(current()){file.value='';file.disabled=reset.disabled=false;}
+      }
+    };
+    file.addEventListener('change',()=>{const imageFile=file.files?.[0];if(imageFile)void save(imageFile);});
+    reset.addEventListener('click',()=>void save(null));
+    tournamentBackgroundBound.add(file);
+    file.disabled=reset.disabled=false;
+  }
+
   async function renderAdmin(){
     const node=d.getElementById('r7vikSharedAdminConfig');if(!node)return;
     const slot=(name)=>d.getElementById('r7vikAdminSlot-'+name)||node;
-    const dakarHost=slot('dakar'),trophyHost=slot('tourn'),trackHost=slot('tracks');
-    for(const host of new Set([node,dakarHost,trophyHost,trackHost]))host.replaceChildren();
-    add(dakarHost,'h3',dakarHost===node?'Дакар, кубки и трассы':'Серверные настройки Дакара');
-    const status=add(dakarHost,'p','Загружаем настройки…');status.setAttribute('role','status');
-    if(!await refresh()){status.textContent='Настройки сервера недоступны.';return;}
-    if(!node.isConnected)return;
-    status.textContent='Изменения применяются ко всем игрокам новой версии.';
+    const trophyHost=slot('tourn');
+    trophyHost.querySelector('#r7vikTournamentTrophySettings')?.remove();
+    if(!await refresh()||!node.isConnected)return;
+    if(typeof mountTournamentBackground==='function')mountTournamentBackground();
     const options=w.r7vikRaceAdminOptions?.();if(!options)return;
-    const dakar=add(dakarHost,'details');dakar.open=dakarHost!==node;add(dakar,'summary','Награды Дакара');
-    add(dakar,'p','Настройки наград общие. Дакар берёт сохранённую награду при начале нового заезда.');
-    for(const stage of options.dakar){
-      const f=add(dakar,'fieldset');add(f,'legend',stage.name);
-      const fields={};
-      const current=get('dakar',stage.id)??stage.reward;
-      for(const [key,name] of [['cash','Наличка'],['rep','Респект'],['gold','Золото'],['vip','VIP']]){
-        const label=add(f,'label',name+' ');const input=add(label,'input');
-        input.type='number';input.min='0';input.max='1000000000';input.step='1';input.value=String(current[key]??0);
-        input.style.width='7em';fields[key]=input;
-      }
-      const result=add(f,'div','');result.setAttribute('role','status');
-      const save=button(f,'Сохранить этап',()=>{
-        const valid=Object.values(fields).every(el=>el.value!==''&&el.checkValidity()&&Number.isInteger(Number(el.value)));
-        if(!valid){result.textContent='Введи целые числа от 0 до 1 000 000 000.';return;}
-        void write('dakar',stage.id,Object.fromEntries(Object.entries(fields).map(([k,el])=>[k,Number(el.value)])),result,save);
-      });
-      save.dataset.r7vikSharedSave='Награда Дакара';
-    }
-    const scenery=add(dakarHost,'details');scenery.open=dakarHost!==node;add(scenery,'summary','Фоны и достопримечательности Дакара');
-    add(scenery,'p','Можно оставить штатную сцену, задать новый фон или добавить поверх фона достопримечательность.');
-    const landmarks=[['','По умолчанию'],['none','Без дополнительной детали'],['pyramids','Пирамиды'],['oasis','Оазис'],
-     ['camels','Караван'],['ruins','Руины'],['canyon','Каньон'],['windmills','Ветряки'],['dubai','Дубай'],['pinklake','Розовое озеро']];
-    for(const stage of options.dakar){
-      const f=add(scenery,'fieldset');add(f,'legend',stage.name);
-      const label=add(f,'label','Достопримечательность '),picker=add(label,'select');
-      for(const [id,title] of landmarks)add(picker,'option',title).value=id;
-      const current=get('dakar_scene',stage.id)??{landmark:'',image:''};
-      picker.value=current.landmark;
-      const file=add(f,'input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Фон этапа');
-      const resetLabel=add(f,'label','Вернуть штатный фон '),reset=add(resetLabel,'input');reset.type='checkbox';
-      const result=add(f,'p',current.image?'Используется загруженный фон.':'Используется штатный фон.');result.setAttribute('role','status');
-      const save=button(f,'Сохранить оформление этапа',async()=>{
-        save.disabled=true;
-        try{
-          const previous=get('dakar_scene',stage.id)?.image||'';
-          const image=reset.checked?'':file.files?.[0]?await upload(file.files[0],125000):previous;
-          await write('dakar_scene',stage.id,{landmark:picker.value,image},result,save);
-          if((get('dakar_scene',stage.id)?.image??null)===image){file.value='';reset.checked=false;}
-        }catch(error){result.textContent=error.message;}finally{save.disabled=false;}
-      });
-      save.dataset.r7vikSharedSave='Оформление этапа';
-    }
-
-    const trophies=add(trophyHost,'details');trophies.open=trophyHost!==node;add(trophies,'summary','Кубки турниров');
+    const trophies=add(trophyHost,'details');trophies.open=trophyHost!==node;add(trophies,'summary','Кубки турниров');trophies.id='r7vikTournamentTrophySettings';
     for(const t of options.tournaments){
       const f=add(trophies,'fieldset');add(f,'legend',t.title);
       const picker=add(f,'select');picker.setAttribute('aria-label','Кубок за Топ-10');
@@ -137,19 +140,6 @@ export function mountRaceSettings(client,d=document,w=window) {
       const result=add(f,'div','');result.setAttribute('role','status');
       const save=button(f,'Сохранить кубок',()=>void write('trophy',t.id,picker.value,result,save));
       save.dataset.r7vikSharedSave='Кубок турнира';
-    }
-    const tracks=add(trackHost,'details');tracks.open=trackHost!==node;add(tracks,'summary','Трассы четырёх районов');
-    for(const track of options.tracks){
-      const f=add(tracks,'fieldset');add(f,'legend',track.name);
-      const file=add(f,'input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.setAttribute('aria-label','Новый фон');
-      const result=add(f,'div','');result.setAttribute('role','status');
-      const save=button(f,'Загрузить фон',async()=>{
-        save.disabled=true;
-        try{await write('track',track.id,await upload(file.files?.[0]),result,save);}
-        catch(error){result.textContent=error.message;}finally{save.disabled=false;}
-      });
-      save.dataset.r7vikSharedSave='Фон района';
-      const reset=button(f,'Вернуть стандартный фон',()=>void write('track',track.id,'',result,reset));
     }
   }
   w.addEventListener('r7vik-admin-open',()=>void renderAdmin());

@@ -39,131 +39,87 @@ export function attachSharedCatalog(client,w=window,d=document){
  }
  w.r7vikCatalogSnapshot=status;
  w.r7vikRefreshCatalog=sync;
- const add=(p,tag,text)=>{
-  const el=d.createElement(tag);if(text!=null)el.textContent=text;p.appendChild(el);return el;
- };
+ let mounted=null;
  async function panel(){
-  const slot=d.getElementById('r7vikAdminSlot-cars');
-  const target=slot||d.getElementById('r7vikSharedAdminConfig');if(!target)return;
-  // Separate sibling: the race panel can replace its own children without removing this one.
-  target.parentElement?.querySelector('#r7vikCatalogControls')?.remove();
-  const host=d.createElement('details');host.id='r7vikCatalogControls';if(slot){slot.appendChild(host);host.open=true;}else target.after(host);
-  add(host,'summary','Автосалон и аукцион');
-  const msg=add(host,'p','Загружаем серверный каталог…');msg.setAttribute('role','status');
-  if(!await sync()){msg.textContent='Каталог сейчас недоступен.';return;}
-  if(!host.isConnected)return;
-  msg.textContent='Цена, валюта, Респект и наличие меняются у всех игроков. Уже купленные машины остаются в гараже.';
-  const form=add(host,'form');
-  const labeled=(text,tag)=>{
-   const label=add(form,'label',text+' ');const el=add(label,tag);
-   label.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0;';return el;
-  };
-  const chooser=labeled('Машина','select');
-  const statusList=d.getElementById('r7vik-v62-reference-adminCarsList');
-  let statusBusy=false;
-  const panelActor=account();
-  const statusSupported=[...rows.values()].some(row=>Object.hasOwn(row,'archive_stock'));
-  const current=()=>host.isConnected&&account()===panelActor;
-  function paintStatus(){
-   if(statusSupported&&statusList&&current())w.r7vikRenderCarStatus?.(rows,changeStatus,statusBusy);
-  }
-  async function changeStatus(id,kind,value){
-   if(!current()||statusBusy||(b.disabled&&Boolean(selected)))return;
-   const old=status()?.offers.get(id);
-   const retiring=kind==='retire',moving=kind==='section',editing=typeof value==='string'&&!moving;
-   if(!old||(retiring?(!Object.hasOwn(old,'retired_listing_state')||typeof value!=='boolean'):
-      old.retired_listing_state||(moving?old.transfer_ready!==true:editing?old.spec_ready!==true:!Object.hasOwn(old,'archive_stock'))))return;
-   if(moving&&(!['dealer','auction'].includes(value)||value===old.section))return;
-   if(editing&&(kind==='brand'?(!value||[...value].length>32||/[\x00-\x1f\x7f<>&"'\x60]/u.test(value)):
-      kind==='cls'?!['D','C','B','A','S','X'].includes(value):!/^\d{2,4}$/.test(value)||+value<50||+value>2500)){
-    notice.textContent='Проверь марку, класс и мощность (50–2500 л.с.).';paintStatus();return;
-   }
-   statusBusy=true;chooser.disabled=b.disabled=true;
-   if(brand)brand.disabled=true;if(carClass)carClass.disabled=true;
-   paintStatus();notice.textContent='Сохраняем…';
-   try{
-    const reply=await (retiring?request('r7vik_owner_car_retirement',{p_id:id,p_revision:old.revision,p_retired:value}):moving?request('r7vik_owner_car_move',{p_id:id,p_revision:old.revision,p_section:value}):
-      request(editing?'r7vik_owner_car_spec':'r7vik_owner_car_status',{p_id:id,p_revision:old.revision,p_kind:kind,p_value:value}));
-    if(!current())return;
-    if((moving||retiring?reply?.result==='saved':reply?.saved)&&reply.offer?.car_id===id){
-     rows.set(id,{...old,...reply.offer});w.r7vikCatalogRefreshed?.();
-     notice.textContent=retiring?(value?'Машина убрана из каталога. Гаражи игроков не изменены.':'Машина возвращена в каталог.'):moving?(value==='auction'?'Лот перенесён на аукцион за 80 золота.':'Лот перенесён в автосалон за 65 000 наличными.'):
-       editing?'Характеристика сохранена для игроков.':'Статус машины сохранён для игроков.';
-    }else notice.textContent=reply?.result==='last_dealer_offer'?'В автосалоне должна остаться хотя бы одна машина.':
-      'Предложение уже изменилось в другом сеансе. Проверь новое состояние.';
-    await sync();if(current()){if(editing)refreshBrands();if(editing||moving||retiring)fillChooser();show();}
-   }catch{if(current())notice.textContent='Не удалось подтвердить сохранение статуса. Обнови каталог и проверь состояние.';}
-   finally{
-    statusBusy=false;
-    if(current()){chooser.disabled=false;b.disabled=!selected;if(brand)brand.disabled=false;if(carClass)carClass.disabled=false;paintStatus();}
-   }
-  }
-  const price=labeled('Цена','input'),rep=labeled('Респект','input'),currency=labeled('Валюта','select'),active=labeled('В продаже','input');
-  active.type='checkbox';
-  for(const [el,min] of [[price,1],[rep,0]]){el.type='number';el.min=String(min);el.max='1000000000';el.step='1';el.required=true;el.style.width='9em';}
-  const brand=d.getElementById('r7vik-v62-reference-admCarsFilterBrand');
-  const carClass=d.getElementById('r7vik-v62-reference-admCarsFilterClass');
+  const owner=account(),section=d.getElementById('r7vik-v62-adm-cars'),dlg=d.getElementById('r7vikServerAdmin');
+  const list=d.getElementById('r7vik-v62-reference-adminCarsList');
+  const brand=d.getElementById('r7vik-v62-reference-admCarsFilterBrand'),carClass=d.getElementById('r7vik-v62-reference-admCarsFilterClass');
+  if(!owner||!section||!list||!dlg?.open)return;
+  // A catalog repaint clears the original scroll area. Keep the trusted
+  // asset-editor mount outside it so uploads and mask actions survive.
+  const assetMount=d.getElementById('r7vikAdminSlot-cars');
+  if(assetMount?.parentElement===list)list.after(assetMount);
+  if(mounted?.section===section&&mounted.refresh){await mounted.refresh();return;}
+  let busy=false;
+  const token={section,refresh:null};
+  mounted=token;
+  const current=()=>mounted===token&&dlg.open&&section.isConnected&&account()===owner;
+  const notice=text=>{if(current())w.showToast?.(text);};
   function refreshBrands(){
-   if(!brand)return;
+   if(!brand||!rows||!current())return;
    const previous=brand.value||'ALL';
-   const brands=[...new Set([...rows.keys()].map(id=>w.r7vikCatalogCarTags?.(id)?.brand).filter(Boolean))]
-    .sort((a,b)=>a.localeCompare(b,'ru'));
-   brand.replaceChildren();
-   add(brand,'option','Все марки ('+brands.length+')').value='ALL';
-   for(const name of brands)add(brand,'option',name).value=name;
-   brand.value=brands.includes(previous)?previous:'ALL';brand.disabled=false;brand.removeAttribute('title');
+   const brands=[...new Set([...rows.keys()].map(id=>w.r7vikCatalogCarTags?.(id)?.brand).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+   const values=[['ALL','Все марки ('+brands.length+')'],...brands.map(x=>[x,x])];
+   brand.replaceChildren(...values.map(([key,text])=>{const e=d.createElement('option');e.value=key;e.textContent=text;return e;}));
+   brand.value=brands.includes(previous)?previous:'ALL';brand.disabled=busy;
+   brand.removeAttribute('title');
+   if(carClass){carClass.disabled=busy;carClass.removeAttribute('title');}
   }
-  refreshBrands();
-  if(carClass){carClass.disabled=false;carClass.removeAttribute('title');}
-  function fillChooser(){
-   const current=chooser.value,b=brand?.value||'ALL',cls=carClass?.value||'ALL';
-   chooser.replaceChildren();
-   for(const [id,row] of rows){
-    if(row.spec_only||row.retired_listing_state)continue;
-    const tags=w.r7vikCatalogCarTags?.(id);
-    if(b!=='ALL'&&tags?.brand?.toLowerCase()!==b.toLowerCase())continue;
-    if(cls!=='ALL'&&(tags?.cls||'D')!==cls)continue;
-    const label=(w.r7vikCatalogCarName?.(id)||id)+' · '+(row.section==='auction'?'Аукцион':'Автосалон');
-    add(chooser,'option',label).value=id;
+  function paint(){
+   if(!rows||!current())return;
+   const top=list.scrollTop;
+   w.r7vikRenderCarStatus?.(rows,change,busy);
+   list.scrollTop=top;
+  }
+  async function change(id,kind,value,revision){
+   if(!current()||busy)return;
+   const old=status()?.offers.get(id);
+   if(!old||old.revision!==revision){notice('Предложение изменилось. Проверь текущие данные.');refreshBrands();paint();return;}
+   const retiring=kind==='retire',moving=kind==='section',spec=['brand','cls','hp'].includes(kind);
+   const market=['price','respect','currency'].includes(kind),statusControl=['stock','archive'].includes(kind);
+   if(!retiring&&!moving&&!spec&&!market&&!statusControl)return;
+   if(retiring){
+    if(!Object.hasOwn(old,'retired_listing_state')||typeof value!=='boolean')return;
+   }else if(old.retired_listing_state||moving&&old.transfer_ready!==true||spec&&old.spec_ready!==true||
+     statusControl&&(!Object.hasOwn(old,'archive_stock')||typeof value!=='boolean')||market&&old.spec_only)return;
+   if(moving&&(!['dealer','auction'].includes(value)||value===old.section))return;
+   if(spec&&(kind==='brand'?(!value||[...value].length>32||/[\x00-\x1f\x7f<>&"'\x60]/u.test(value)):
+      kind==='cls'?!['D','C','B','A','S','X'].includes(value):!/^[0-9]{2,4}$/.test(value)||+value<50||+value>2500)){
+    notice('Проверь марку, класс и мощность (50–2500 л.с.).');paint();return;
    }
-   if([...chooser.options].some(o=>o.value===current))chooser.value=current;
+   if(market&&(kind==='currency'?!(old.section==='dealer'?['cash']:['gold','vip']).includes(value):
+      typeof value!=='string'||!/^\d{1,10}$/.test(value)||+value<(kind==='price'?1:0)||+value>1000000000)){
+    notice('Проверь цену, валюту и Респект.');paint();return;
+   }
+   const base={p_id:id,p_revision:revision};
+   busy=true;
+   // Suspend only actual row inputs, not the adjacent working asset editors.
+   for(const e of section.querySelectorAll('[data-car-status-id] input,[data-car-status-id] button,[data-car-status-id] select'))e.disabled=true;
+   if(brand)brand.disabled=true;if(carClass)carClass.disabled=true;
+   try{
+    const reply=await (retiring?request('r7vik_owner_car_retirement',{...base,p_retired:value}):
+     moving?request('r7vik_owner_car_move',{...base,p_section:value}):
+     spec||statusControl?request(spec?'r7vik_owner_car_spec':'r7vik_owner_car_status',{...base,p_kind:kind,p_value:value}):
+     request('r7vik_car_offer_update',{...base,
+      p_price:kind==='price'?Number(value):old.price,p_respect:kind==='respect'?Number(value):old.respect_required,
+      p_currency:kind==='currency'?value:old.currency,p_active:old.active}));
+    if(!current())return;
+    if((retiring||moving?reply?.result==='saved':reply?.saved===true)&&reply.offer?.car_id===id){
+     rows.set(id,{...old,...reply.offer});w.r7vikCatalogRefreshed?.();
+     notice(retiring?(value?'Машина убрана из каталога. Гаражи игроков не изменены.':'Машина возвращена в каталог.'):
+      'Изменения сохранены для игроков.');
+    }else notice(reply?.result==='last_dealer_offer'?'В автосалоне должна остаться хотя бы одна машина.':
+      'Предложение уже изменилось. Проверь текущее состояние.');
+    await sync();
+   }catch{notice('Изменение не подтверждено. Проверь текущее состояние.');await sync();}
+   finally{busy=false;if(current()){refreshBrands();paint();}}
   }
-  const b=add(form,'button','Сохранить для игроков');
-      b.dataset.r7vikSharedSave='Предложение автосалона или аукциона';
-  b.type='submit';b.className='btn btn-primary btn-sm';
-  const notice=add(form,'p','');notice.setAttribute('role','status');
-  let selected=null;
-  function show(){
-   selected=status()?.offers.get(chooser.value)??null;
-   if(!selected){b.disabled=true;price.disabled=rep.disabled=currency.disabled=active.disabled=true;notice.textContent='Нет машин по выбранным фильтрам.';return;}
-   price.disabled=rep.disabled=currency.disabled=active.disabled=false;
-   b.disabled=statusBusy;
-   price.value=String(selected.price);rep.value=String(selected.respect_required);active.checked=selected.active;active.disabled=typeof selected.archive_stock==='boolean';
-   currency.replaceChildren();
-   const allowed=selected.section==='dealer'?[['cash','Наличка']]:[['gold','Золото'],['vip','VIP']];
-   for(const [key,name] of allowed)add(currency,'option',name).value=key;
-   currency.value=selected.currency;
-  }
-  function filter(){if(!host.isConnected)return;notice.textContent='';fillChooser();show();paintStatus();}
+  token.refresh=async()=>{if(await sync()&&current()&&!busy){refreshBrands();paint();}};
+  const filter=()=>{if(current()&&!busy)paint();};
   if(brand)brand.onchange=filter;
   if(carClass)carClass.onchange=filter;
-  chooser.addEventListener('change',()=>{notice.textContent='';show();});filter();
-  form.addEventListener('submit',async e=>{
-   e.preventDefault();if(!selected||!form.checkValidity()||b.disabled||statusBusy)return;
-   const who=account(),old=selected;
-   const data={p_id:old.car_id,p_price:Number(price.value),p_currency:currency.value,p_respect:Number(rep.value),p_active:active.checked,p_revision:old.revision};
-   b.disabled=true;chooser.disabled=true;if(brand)brand.disabled=true;if(carClass)carClass.disabled=true;
-   try{
-    const reply=await request('r7vik_car_offer_update',data);
-    if(who!==account())return;
-    if(reply?.saved&&reply.offer?.car_id===old.car_id){
-      rows.set(old.car_id,{...old,...reply.offer});w.r7vikCatalogRefreshed?.();
-      notice.textContent='Сохранено на сервере.';
-    }else notice.textContent='Другой сеанс уже изменил это предложение. Сверяем новые данные.';
-    await sync();show();paintStatus();
-   }catch{notice.textContent='Изменение не сохранено. Проверь вход в админку и интернет.';}
-   finally{b.disabled=!selected;chooser.disabled=false;if(brand)brand.disabled=false;if(carClass)carClass.disabled=false;}
-  });
+  await token.refresh();
+  if(!rows)notice('Каталог сейчас недоступен.');
  }
  w.addEventListener('r7vik-admin-open',()=>void panel());
  w.addEventListener('r7vik-catalog-view',()=>void sync());
