@@ -7038,8 +7038,8 @@ function getArenaPlacePrize(place, ac) {
   return null;
 }
 
-async function adminRefreshArenaWeek(button) {
-  if (!isAdminUnlocked || button.disabled) return;
+async function adminRefreshArenaWeek(button, canEdit = () => isAdminUnlocked) {
+  if (!canEdit() || button.disabled) return;
   const account = r7vikBankAdminAccount();
   const board = window.r7vikArenaWeekly;
   if (!account || !board?.reset) return showToast('Для обновления недели Арены нужен вход онлайн.');
@@ -15705,7 +15705,7 @@ function weeklyAdminDate(week) {
 function weeklyAdminTitleOk(title) {
   return title.length > 0 && Array.from(title).length <= 100;
 }
-function weeklyAdminRenderRows(box, data, api) {
+function weeklyAdminRenderRows(box, data, api, canEdit) {
   if (!Array.isArray(data?.quests) || data.quests.length !== 2 || !/^\d{4}-\d{2}-\d{2}$/.test(data.period)) return;
   const form=document.createElement('form');
   const status=document.createElement('p');status.setAttribute('role','status');
@@ -15729,7 +15729,7 @@ function weeklyAdminRenderRows(box, data, api) {
   form.append(save);
   form.addEventListener('submit',async e=>{
     e.preventDefault();
-    if(!isAdminUnlocked||save.disabled)return;
+    if(!canEdit()||save.disabled)return;
     const quests=fields.map(q=>({id:q.id,title:q.inputs[0].value.trim(),target:q.inputs[1].valueAsNumber,reward_gold:q.inputs[2].valueAsNumber}));
     if(quests.some(q=>!weeklyAdminTitleOk(q.title)||[q.target,q.reward_gold].some(n=>!Number.isInteger(n)||n<1||n>1000))){
       status.textContent='Проверь название, количество побед и награду.';return;
@@ -15744,16 +15744,15 @@ function weeklyAdminRenderRows(box, data, api) {
   });
   box.replaceChildren(form,status);
 }
-async function renderWeeklyQuestAdmin() {
-  const box=document.getElementById('weeklyQuestEditor');
-  if(!box||!isAdminUnlocked)return;
+async function renderWeeklyQuestAdmin(box = document.getElementById('weeklyQuestEditor'), canEdit = () => isAdminUnlocked) {
+  if(!box||!canEdit())return;
   const api=weeklyAdminApi();
   if(!api){box.textContent='Для редактирования нужен вход администратора онлайн.';return;}
   const actor=currentAccountKey, wait=document.createElement('p');
   wait.textContent='Загрузка…';box.replaceChildren(wait);
   try{
     const data=await api.read();
-    if(wait.parentNode===box&&isAdminUnlocked&&currentAccountKey===actor)weeklyAdminRenderRows(box,data,api);
+    if(wait.parentNode===box&&canEdit()&&currentAccountKey===actor)weeklyAdminRenderRows(box,data,api,canEdit);
   }catch{if(wait.parentNode===box&&currentAccountKey===actor)wait.textContent='Не удалось загрузить. Открой вкладку заново.';}
 }
 
@@ -18236,7 +18235,7 @@ function renderGarageModalContent(name) {
  </div></section>
 <script src="./supabase.js" defer></script>
 <script src="./online-config.js?v=street-entry-2" defer></script>
-<script type="module" src="./online-main.mjs?v=v62-integrated-c85fb63293de6b4a-admin-fidelity-1-v62-audio-1-wheel-layout-2-garage-car-1-profile-fuel-checkpoint-resume-1-arena-garage-1-rules-v62-unlocks-v62-filters-v62-add-routes-v62-add-cars-v62-economy-v62-custom-audio-v62-cup-editor-v62-cup-wins-unlimited-v62-car-engine-v62-original-bg-controls-v62-effects-v62-status-v62-spec-v62-inbox-v62-move-v62-reward-mail-v62-track-pool-v62-street-availability-v62-stage-availability-v62-dakar-editor-v62-cup-visibility-v62-cup-dates-v62-cup-eligibility-v62-cup-car-v62-cup-create-options-v62-cup-cross-week-v62-car-retirement-v62-car-grant-v62-quest-reconcile-v62-contract-refresh-v62-reset-preview-v62-system-safety-v62-rules-apply-v62-qa-sim-v62-reset-contract-v1-admin-v51-extended-cup-delete-v1-cup-inline-confirm-v2-prizes-100-v1-arena-week-reset-v1-weekly-editor-v1"></script>
+<script type="module" src="./online-main.mjs?v=v62-integrated-c85fb63293de6b4a-admin-fidelity-1-v62-audio-1-wheel-layout-2-garage-car-1-profile-fuel-checkpoint-resume-1-arena-garage-1-rules-v62-unlocks-v62-filters-v62-add-routes-v62-add-cars-v62-economy-v62-custom-audio-v62-cup-editor-v62-cup-wins-unlimited-v62-car-engine-v62-original-bg-controls-v62-effects-v62-status-v62-spec-v62-inbox-v62-move-v62-reward-mail-v62-track-pool-v62-street-availability-v62-stage-availability-v62-dakar-editor-v62-cup-visibility-v62-cup-dates-v62-cup-eligibility-v62-cup-car-v62-cup-create-options-v62-cup-cross-week-v62-car-retirement-v62-car-grant-v62-quest-reconcile-v62-contract-refresh-v62-reset-preview-v62-system-safety-v62-rules-apply-v62-qa-sim-v62-reset-contract-v1-admin-v51-extended-cup-delete-v1-cup-inline-confirm-v2-prizes-100-v1-arena-week-reset-v1-weekly-editor-v1-owner-panel-v1"></script>
 
 <!-- 7VIK SINGLE-FILE HTML5 STUDIO OVERLAY -->
 <style id="7vik-studio-overlay-css">

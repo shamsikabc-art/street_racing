@@ -1,4 +1,4 @@
-import {mountV62AdminShell} from './admin-shell.mjs?v=1-advanced-1-vip-case-1-exact-v62-1-original-profile-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-status-v62-spec-v62-move-v62-admin-v51-extended';
+import {mountV62AdminShell} from './admin-shell.mjs?v=1-advanced-1-vip-case-1-exact-v62-1-original-profile-1-original-sections-1-shared-save-1-admin-fidelity-1-v62-audio-1-custom-audio-v62-cup-editor-v62-original-bg-status-v62-spec-v62-move-v62-admin-v51-extended-owner-panel-v1';
 export const sections=Object.freeze({all:'Весь банк',gold:'Золото',cases:'Кейсы',bundles:'Наборы'});
 const known=Object.keys(sections);
 const ownerBroker=async(req)=>{
@@ -205,7 +205,16 @@ export function attachBankAdmin(client,{win=window,doc=document,onlineAccount,re
     bank.id='r7vikServerBankStatus';extras.id='r7vikSharedAdminConfig';
     if(dialog.dataset?.adminShell==='v62'){
       if(lastAccount!==get()){lastAccount=get();lastTab='accounts';}
-      mountV62AdminShell(content,{d:doc,account:get,readOverview,initial:lastTab,onSelect:key=>{lastTab=key;if(key==='support')queueMicrotask(()=>win.dispatchEvent(new Event('r7vik-support-tab')));}});
+      const actor=get(), epoch=generation, ticket=dialogGeneration;
+      const canEdit=node=>()=>granted&&owner===actor&&dialogStill(actor,epoch,ticket)&&content.contains(node);
+      mountV62AdminShell(content,{d:doc,account:get,readOverview,initial:lastTab,
+        onSelect:key=>{lastTab=key;if(key==='support')queueMicrotask(()=>win.dispatchEvent(new Event('r7vik-support-tab')));},
+        onArenaWeekReset:button=>win.adminRefreshArenaWeek?.(button,canEdit(button)),
+        onWeeklyEditor:box=>queueWeeklyEditor(box)
+      });
+      function queueWeeklyEditor(box){
+        return Promise.resolve().then(()=>win.renderWeeklyQuestAdmin?.(box,canEdit(box)));
+      }
     }
     else content.replaceChildren(bank,extras);
     paintBank();void refreshBank();
