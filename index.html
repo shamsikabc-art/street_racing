@@ -2103,6 +2103,7 @@ body {
 .starter-choice-buttons button{width:100%;min-height:42px}
 @media(min-width:450px){#starterCarsGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
+<style>#r7vikPublicAccount[hidden],#r7vikPublicAccount [hidden]{display:none!important}</style>
 </head>
 <body>
   <!-- ЭКРАН ВХОДА И РЕГИСТРАЦИИ -->
@@ -2111,7 +2112,7 @@ body {
       <div class="auth-badge">🏁 Street Drag Club</div>
       <h1 class="auth-title" id="authScreenTitle">Добро пожаловать в 7VIK Street Racing</h1>
       <button type="button" class="btn btn-primary" id="localGoogleSignIn" hidden>Войти через Google</button>
-      <p style="font-size:11px;color:var(--muted);">Прогресс сохраняется в этом браузере. Онлайн работает только Арена.</p>
+      <p style="font-size:11px;color:var(--muted);">Прогресс аккаунта синхронизируется между устройствами. Гостевой прогресс хранится только в этом браузере.</p>
       <p class="auth-subtitle">Войдите в свой аккаунт гонщика или создайте новый профиль.</p>
 
       <div class="auth-tabs">
@@ -2122,6 +2123,31 @@ body {
       <div class="auth-error" id="authError"></div>
       <div class="auth-success" id="authSuccess"></div>
 
+<div id="r7vikPublicAccount" hidden><button type="button" class="btn btn-secondary btn-sm" id="r7vikResetOpen">Забыли пароль?</button><form class="auth-form" id="r7vikRegister" hidden>
+   <div class="auth-field"><label for="r7vikRegisterName">Логин</label><input id="r7vikRegisterName" required minlength="3" maxlength="20" autocomplete="username" autocapitalize="none" /></div>
+   
+   <div class="auth-field"><label for="r7vikRegisterPass">Пароль</label><input id="r7vikRegisterPass" required type="password" minlength="12" maxlength="72" autocomplete="new-password" /></div>
+   <button id="r7vikRegisterPrepare" class="btn btn-secondary" type="button">Показать код восстановления</button>
+   <div id="r7vikRegisterGenerated" hidden>
+      <p>Сохрани этот код. Без него восстановить забытый пароль не получится.</p>
+      <code id="r7vikRegisterCode" style="overflow-wrap:anywhere;user-select:all"></code>
+      <button id="r7vikRegisterCopy" class="btn btn-secondary btn-sm" type="button">Скопировать код</button>
+      <label><input id="r7vikRegisterSaved" type="checkbox" required /> Я сохранил код</label>
+   </div>
+   <button id="r7vikRegisterSubmit" type="submit" class="btn btn-primary">Создать онлайн-аккаунт</button>
+ </form><form class="auth-form" id="r7vikReset" hidden>
+   <div class="auth-field"><label for="r7vikResetName">Логин</label><input id="r7vikResetName" required minlength="3" maxlength="20" autocomplete="username" autocapitalize="none" /></div>
+   <div class="auth-field"><label for="r7vikResetPrevious">Прежний код восстановления</label><input id="r7vikResetPrevious" required maxlength="80" autocomplete="off" /></div>
+   <div class="auth-field"><label for="r7vikResetPass">Новый пароль</label><input id="r7vikResetPass" required type="password" minlength="12" maxlength="72" autocomplete="new-password" /></div>
+   <button id="r7vikResetPrepare" class="btn btn-secondary" type="button">Показать новый код восстановления</button>
+   <div id="r7vikResetGenerated" hidden>
+      <p>Сохрани этот код. Без него восстановить забытый пароль не получится.</p>
+      <code id="r7vikResetCode" style="overflow-wrap:anywhere;user-select:all"></code>
+      <button id="r7vikResetCopy" class="btn btn-secondary btn-sm" type="button">Скопировать код</button>
+      <label><input id="r7vikResetSaved" type="checkbox" required /> Я сохранил код</label>
+   </div>
+   <button id="r7vikResetSubmit" type="submit" class="btn btn-primary">Изменить пароль</button>
+ </form></div>
       <!-- Вход -->
       <div class="auth-form" id="loginForm">
         <div class="auth-field">
@@ -2135,6 +2161,7 @@ body {
             onkeydown="if(event.key==='Enter') handleUserLogin()" />
         </div>
         <button type="button" class="btn btn-primary" style="margin-top:4px;" onclick="handleUserLogin()">Войти в гараж</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="legacyLocalLogin" hidden onclick="handleUserLogin(true)">Войти в старый локальный профиль</button>
         <button type="button" class="btn btn-secondary btn-sm" style="width:100%;" onclick="quickGuestPlay()">Быстрый вход как Гость</button>
       </div>
 
@@ -4532,6 +4559,7 @@ function createFreshPlayerProfile(username, password = '') {
     ownedRims: ['stock'],
     upgrades: {},
     carGearModes: {},
+    carPersonalStyle:{},
     unlockedFeatures: {
       tuning: false,
       fuel: false,
@@ -4679,6 +4707,7 @@ function createDefaultState() {
     ownedRims: ['stock'],
     upgrades: {},
     carGearModes: {},
+    carPersonalStyle:{},
     unlockedFeatures: { tuning: false, fuel: false, style: false, nitro: false, gold: false, autoGearbox: false },
     questStage: 0,
     activeQuests: null,
@@ -4720,12 +4749,27 @@ function applyProfileToLiveState(profile) {
   state.fuel = Number(src.fuel) || 0;
   state.maxFuel = Number(src.maxFuel) || 10;
   state.rep = Number(src.rep) || 0;
+  state.lastFuelRegenAt=Number(src.lastFuelRegenAt)||Date.now();
   state.selectedCarId = src.selectedCarId || '';
   state.ownedCars = Array.isArray(src.ownedCars) ? JSON.parse(JSON.stringify(src.ownedCars)) : [];
   state.ownedColors = Array.isArray(src.ownedColors) ? JSON.parse(JSON.stringify(src.ownedColors)) : ['c_red'];
   state.ownedRims = Array.isArray(src.ownedRims) ? JSON.parse(JSON.stringify(src.ownedRims)) : ['stock'];
   state.upgrades = src.upgrades ? JSON.parse(JSON.stringify(src.upgrades)) : {};
   state.carGearModes = src.carGearModes ? JSON.parse(JSON.stringify(src.carGearModes)) : {};
+  state.carPersonalStyle=profile?.carPersonalStyle?JSON.parse(JSON.stringify(profile.carPersonalStyle)):{};
+  // Legacy saves kept personal paint/rims on catalogue entries in this browser.
+  // Import only existing owned-item choices, never the catalogue itself.
+  if(profile&&!Object.hasOwn(profile,'carPersonalStyle')){
+    for(const id of state.ownedCars){
+      const car=[...(state.cars||[]),...(state.auctionCars||[])].find(c=>c.id===id);
+      if(!car)continue;
+      const style={};
+      const paint=state.colors?.find(c=>c.hex===car.color&&state.ownedColors.includes(c.id));
+      if(car.customTint&&paint&&car.stockColor!==car.color)style.paint=paint.id;
+      if(car.rimId&&car.rimId!==car.stockRimId&&state.ownedRims.includes(car.rimId))style.rim=car.rimId;
+      if(Object.keys(style).length)state.carPersonalStyle[id]=style;
+    }
+  }
   state.unlockedFeatures = Object.assign({}, base.unlockedFeatures, src.unlockedFeatures || {});
   state.questStage = Number(src.questStage) || 0;
   state.activeQuests = src.activeQuests ? JSON.parse(JSON.stringify(src.activeQuests)) : null;
@@ -4757,12 +4801,14 @@ function syncLiveStateToCurrentProfile() {
   p.fuel = Number(state.fuel) || 0;
   p.maxFuel = Number(state.maxFuel) || 10;
   p.rep = Number(state.rep) || 0;
+  p.lastFuelRegenAt=Number(state.lastFuelRegenAt)||0;
   p.selectedCarId = state.selectedCarId || '';
   p.ownedCars = JSON.parse(JSON.stringify(state.ownedCars || []));
   p.ownedColors = JSON.parse(JSON.stringify(state.ownedColors || ['c_red']));
   p.ownedRims = JSON.parse(JSON.stringify(state.ownedRims || ['stock']));
   p.upgrades = JSON.parse(JSON.stringify(state.upgrades || {}));
   p.carGearModes = JSON.parse(JSON.stringify(state.carGearModes || {}));
+  p.carPersonalStyle=JSON.parse(JSON.stringify(state.carPersonalStyle||{}));
   p.unlockedFeatures = Object.assign({}, state.unlockedFeatures || {});
   p.questStage = Number(state.questStage) || 0;
   p.activeQuests = state.activeQuests ? JSON.parse(JSON.stringify(state.activeQuests)) : null;
@@ -6474,7 +6520,9 @@ function switchAuthMode(mode, keepSuccess = false) {
   document.getElementById('authTabLogin').classList.toggle('active', isLogin);
   document.getElementById('authTabRegister').classList.toggle('active', !isLogin);
   document.getElementById('loginForm').style.display = isLogin ? 'flex' : 'none';
-  document.getElementById('registerForm').style.display = isLogin ? 'none' : 'flex';
+  const onlineForm=window.r7vikOnlineAuthMode;
+  document.getElementById('registerForm').style.display = isLogin||onlineForm ? 'none' : 'flex';
+  onlineForm?.(isLogin);
 }
 
 function showAuthError(msg) {
@@ -6637,16 +6685,21 @@ async function handleUserRegister() {
   showToast('Регистрация успешна!');
 }
 
-async function handleUserLogin() {
+async function handleUserLogin(localOnly=false) {
   await localStartupReady;
   const login = (document.getElementById('loginUsername').value || '').trim();
-  const pass  = (document.getElementById('loginPassword').value || '').trim();
+  const rawPass = document.getElementById('loginPassword').value || '';
+  const pass=rawPass.trim();
   if (!login || !pass) return showAuthError('Введите логин и пароль.');
 
   if(login.toLowerCase()===ADMIN_LOGIN) return showAuthError('Для входа владельца игры используй Google.');
 
   if (!state.profiles) state.profiles = {};
   const key = login.trim().toLowerCase();
+  if(!localOnly&&window.r7vikHybridPasswordLogin){
+    document.getElementById('loginPassword').value='';
+    return void window.r7vikHybridPasswordLogin(login,rawPass);
+  }
   if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof sbLoadAccountProfile === 'function') {
     const cloudProf = await sbLoadAccountProfile(key);
     if (cloudProf) {
@@ -6776,6 +6829,29 @@ function requestAdminAccess(){
 function closeAdminAuth(){document.getElementById('adminAuthModal')?.classList.remove('active');}
 function submitAdminAuth(){requestAdminAccess();}
 window.r7vikHybridLocalAccount=()=>currentAccountKey;
+window.r7vikLegacyLoginAvailable=async()=>{
+ await localStartupReady;
+ return Object.entries(state.profiles||{}).some(([key,p])=>key!==ADMIN_LOGIN&&!key.startsWith('google_')&&!!p?.password);
+};
+window.r7vikHybridCloudHooks={
+  async ready(){await localStartupReady;},
+  read(key){
+    const p=state.profiles?.[key];if(!p)return null;
+    return {profile:p,revision:Number(p.hybridCloudRevision)||0,saved:p.hybridCloudSaved||null};
+  },
+  accept(key,rev,data,sig){
+    state.profiles||={};
+    const p=state.profiles[key];
+    state.profiles[key]=Object.assign(createFreshPlayerProfile(p?.username||'Гонщик',''),p||{},data,
+      {hybridCloudRevision:rev,hybridCloudSaved:sig,password:''});
+    void dbSaveState(state);
+  },
+  mark(key,rev,sig){
+    const p=state.profiles?.[key];
+    if(!p||p.hybridCloudRevision>rev||p.hybridCloudRevision===rev&&p.hybridCloudSaved===sig)return;
+    p.hybridCloudRevision=rev;p.hybridCloudSaved=sig;void dbSaveState(state);
+  }
+};
 window.r7vikHybridRaceActive=()=>!!raceState?.active;
 window.r7vikHybridArenaVisible=()=>activeMainTab==='race'&&activeRaceSubTab==='arena';
 window.r7vikLocalSelectedCar=()=>state.selectedCarId;
@@ -6888,6 +6964,9 @@ setInterval(() => {
 
 async function saveGame() {
   syncLiveStateToCurrentProfile();
+  const key=currentAccountKey;
+  const queued=window.r7vikHybridSnapshot?.(key,state.profiles?.[key]);
+  if(queued)window.r7vikHybridCloud?.queue(key,queued);
   const savedLocal = await dbSaveState(state);
   if (typeof isSupabaseConfigured === 'function' && isSupabaseConfigured() && typeof sbSaveCurrentAccountProfile === 'function') {
     try { await sbSaveCurrentAccountProfile(); } catch (e) {}
@@ -7388,7 +7467,12 @@ function testCarEnginePitch(carIdx) {
 }
 
 function getCarObj(cid) {
-  return state.cars.find(c => c.id === cid) || (state.auctionCars || []).find(c => c.id === cid) || state.cars[0];
+  const base=state.cars.find(c => c.id === cid) || (state.auctionCars || []).find(c => c.id === cid) || state.cars[0];
+  const personal=base?.id===cid&&state.ownedCars?.includes(cid)?state.carPersonalStyle?.[cid]:null;
+  if(!personal)return base;
+  const paint=state.colors?.find(c=>c.id===personal.paint&&state.ownedColors?.includes(c.id));
+  const rim=state.rims?.find(r=>r.id===personal.rim&&(r.id==='stock'||state.ownedRims?.includes(r.id)));
+  return {...base,...(paint?{color:paint.hex,customTint:true}:{}),...(rim?{rimId:rim.id}:{})};
 }
 function isAuctionCar(cid) {
   return (state.auctionCars || []).some(c => c.id === cid);
@@ -8598,7 +8682,7 @@ function commitRimPickerChoice(id) {
   const choice=getRimPickerRows(car).find(x=>x.id===id);
   if(!choice||choice.locked||choice.id===(car.rimId||'stock'))return;
   applyTuningRim(choice.id);
-  if(car.rimId===choice.id)previewRimPickerChoice(choice.id);
+  if(getCarObj(car.id).rimId===choice.id)previewRimPickerChoice(choice.id);
 
 }
 function renderRimPicker(box,car,opening) {
@@ -8669,9 +8753,10 @@ function applyTuningColor(colorId) {
     state.ownedColors.push(col.id);
   }
   const car = getCarObj(state.selectedCarId);
-  if (typeof car.stockColor === 'undefined') car.stockColor = car.color;
-  car.color = col.hex;
-  car.customTint = true;
+  if(!state.ownedCars.includes(car.id))return;
+  if(!state.ownedColors.includes(col.id))state.ownedColors.push(col.id);
+  state.carPersonalStyle||={};
+  state.carPersonalStyle[car.id]={...state.carPersonalStyle[car.id],paint:col.id};
   advanceQuests('style_car', 1);
   advanceDailyTasks('style_car', 1);
   playTone(600, 0.12, 'sine', 0.1);
@@ -8689,8 +8774,10 @@ function applyTuningRim(rimId) {
     state.ownedRims.push(rim.id);
   }
   const car = getCarObj(state.selectedCarId);
-  if (typeof car.stockRimId === 'undefined') car.stockRimId = car.rimId || 'stock';
-  car.rimId = rim.id;
+  if(!state.ownedCars.includes(car.id))return;
+  if(!state.ownedRims.includes(rim.id))state.ownedRims.push(rim.id);
+  state.carPersonalStyle||={};
+  state.carPersonalStyle[car.id]={...state.carPersonalStyle[car.id],rim:rim.id};
   advanceQuests('style_car', 1);
   advanceDailyTasks('style_car', 1);
   if (rim.url) preloadImageAsset('rim_' + rim.id, rim.url);
@@ -17786,6 +17873,6 @@ function adminOpenMaskEditor(source,idx){return MASK_EDITOR.open(source,idx);}
 </script>
 <script src="./supabase.js"></script>
 <script src="./online-config.js?v=street-entry-2"></script>
-<script type="module" src="./local-arena-google.mjs?v=1"></script>
+<script type="module" src="./local-arena-google.mjs?v=1-public-account-cloud"></script>
 </body>
 </html>

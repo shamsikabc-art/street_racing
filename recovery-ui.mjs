@@ -30,7 +30,7 @@ export function attachRecoveryUI(client, doc, { request,enter,error:report,succe
   id(key+'Code').textContent=bundle.code;
   id(key+'Generated').hidden=false;
  };
- id('r7vikRegisterOpen').addEventListener('click',()=>open('r7vikRegister'));
+
  id('r7vikResetOpen').addEventListener('click',()=>open('r7vikReset'));
  for(const key of controls){
   id(key+'Prepare').addEventListener('click',()=>prepare(key));
@@ -69,6 +69,12 @@ export function attachRecoveryUI(client, doc, { request,enter,error:report,succe
  }
  id('r7vikPublicAccount').hidden=false;
  return {
+  view(login){
+   if(busy)return;
+   id('r7vikResetOpen').hidden=!login;
+   if(login){for(const k of controls)id(k).hidden=true;}
+   else open('r7vikRegister');
+  },
   async login(n,pw){await storeSession(await fn('login',{login:loginName(n),password:pw}));},
   async who(){const {data,error}=await client.rpc('r7vik_code_my_login');
    if(error||!validLogin(data))throw Error('Этот аккаунт пока не допущен к игре.');

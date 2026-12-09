@@ -1,3 +1,6 @@
+import {attachRecoveryUI,isRecoveryUser} from './recovery-ui.mjs?v=code-1';
+import {makeCloudSave,progress} from './hybrid-cloud-save.mjs?v=1';
+import {closedPasswordLogin,isClosedPasswordUser} from './password-login.mjs?v=1';
 import {googleLogin,isVerifiedGoogleUser} from './google-auth.mjs';
 import {makeOnlineApi,starterIds} from './online-api.mjs?v=cup-car-v62';
 import {mountResponsiveArena} from './arena-responsive.mjs?v=rules-v62';
@@ -16,12 +19,31 @@ const eligible=root===exactRoot&&location.protocol==='https:';
 if(w.isSecureContext&&endpoint?.url==='https://ptljdccetxmxgstojrpm.supabase.co'&&globalThis.supabase?.createClient){
  const client=globalThis.supabase.createClient(endpoint.url,endpoint.key,{auth:{flowType:'pkce',detectSessionInUrl:true,storageKey:authKey}});
  const api=makeOnlineApi(client,exactRoot);
+ const recoveryFlow=eligible?attachRecoveryUI(client,d,{
+  async request(payload){
+   const response=await fetch(endpoint.url+'/functions/v1/r7vik-code-account',{
+    method:'POST',headers:{apikey:endpoint.key,'content-type':'application/json'},
+    credentials:'omit',cache:'no-store',body:JSON.stringify(payload),signal:AbortSignal.timeout(24000)
+   });
+   return response.json();
+  },
+  enter:()=>enter(),error:msg=>w.showAuthError?.(msg),success:msg=>w.showAuthSuccess?.(msg)
+ }):null;
+ if(recoveryFlow){
+  w.r7vikOnlineAuthMode=login=>recoveryFlow.view(login);
+  recoveryFlow.view(true);
+  void w.r7vikLegacyLoginAvailable?.().then(available=>{by('legacyLocalLogin').hidden=!available;});
+ }
  const button=by('localGoogleSignIn');
  let identity=null, preparing=false, activeCar=null, token=0, leaving=null;
  const actor=()=>identity&&w.r7vikHybridLocalAccount?.()===identity.key?identity.key:null;
  const confirmUser=async()=>{
    const u=await api.user();
-   if(!isVerifiedGoogleUser(u)||!uuid.test(u.id))throw Error('Нужен подтверждённый аккаунт Google.');
+   if(!uuid.test(u?.id)||(!isVerifiedGoogleUser(u)&&!isClosedPasswordUser(u)&&!(recoveryFlow&&isRecoveryUser(u))))throw Error('Нужен подтверждённый аккаунт.');
+   if(!isVerifiedGoogleUser(u)){
+    const validation=await rpc('r7vik_arena_weekly_board');
+    if(validation?.result!=='ready')throw Error('Аккаунт ещё не допущен к онлайн-игре.');
+   }
    return u;
  };
  const rpc=async(name,args={})=>{
@@ -29,18 +51,61 @@ if(w.isSecureContext&&endpoint?.url==='https://ptljdccetxmxgstojrpm.supabase.co'
    if(error)throw Error('Сервер Арены не подтвердил запрос.');
    return data;
  };
- async function enter(){
+ const hooks=w.r7vikHybridCloudHooks;
+ const cloud=hooks?makeCloudSave(async(name,args)=>{
+  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),4500);
+  try{
+   const call=client.rpc(name,args);
+   const {data,error}=await(call.abortSignal?call.abortSignal(ac.signal):call);
+   if(error)throw Error('Облако недоступно');
+   return data;
+  }finally{clearTimeout(timer);}
+ },{
+  identity:()=>identity?.key,current:actor,
+  read:key=>{const local=hooks.read(key);return local?{...local,data:progress(local.profile)}:null;},
+  accept:hooks.accept,mark:hooks.mark,notify:msg=>note(msg)
+ }):null;
+ if(cloud){
+  w.r7vikHybridCloud=cloud;
+  w.r7vikHybridSnapshot=(key,p)=>actor()===key?progress(p):null;
+ }
+ async function enter(verified=null){
    const id=++token;
-   const user=await confirmUser();
+   const user=verified||await confirmUser();
    let owner=false;
-   try{owner=await rpc('r7vik_is_admin')===true;}catch{}
+   if(isVerifiedGoogleUser(user))try{owner=await rpc('r7vik_is_admin')===true;}catch{}
    if(id!==token)return;
    const key='google_'+user.id.toLowerCase();
+   const publicLogin=isRecoveryUser(user)?await recoveryFlow.who():null;
+   if(id!==token)return;
    identity={key,user,owner};
-   const name=String(user.user_metadata?.preferred_username||user.user_metadata?.full_name||'Гонщик Google').slice(0,40);
+   const name=publicLogin||String(user.user_metadata?.preferred_username||user.user_metadata?.full_name||(isClosedPasswordUser(user)?user.email.split('@')[0]:'Гонщик Google')).slice(0,40);
+   if(cloud){
+    await hooks.ready();
+    if(id!==token||!await cloud.prepare(key)||id!==token)return;
+   }
    await w.r7vikHybridEnter(name,key,owner);
+   if(cloud&&actor()===key&&id===token){
+    w.saveGame?.();
+   }
    if(actor()&&id===token){paint();void board.refresh();}
  }
+ let passwordPending=false;
+ w.r7vikHybridPasswordLogin=async(login,password)=>{
+   if(!eligible||passwordPending)return;
+   passwordPending=true;
+   try{
+    if(leaving)await leaving;
+    if(!recoveryFlow){
+     const user=await closedPasswordLogin(client,login,password);
+     await enter(user);
+    }else{
+     await recoveryFlow.login(login,password);
+     await enter();
+    }
+   }catch(e){w.showAuthError?.(e?.message||'Вход не выполнен.');}
+   finally{passwordPending=false;}
+ };
  async function beginGoogle(){
    if(!eligible){note('Вход через Google доступен на основном сайте 7VIK.');return;}
    if(button.disabled)return;
@@ -54,10 +119,14 @@ if(w.isSecureContext&&endpoint?.url==='https://ptljdccetxmxgstojrpm.supabase.co'
  }
  button?.addEventListener('click',()=>void beginGoogle());
  if(button)button.hidden=false;
- w.r7vikHybridGoogleButton=()=>document.getElementById('authScreen')?.classList.contains('hidden')?note('Выйди в меню входа и нажми «Войти через Google».'):void beginGoogle();
+ w.r7vikHybridGoogleButton=()=>document.getElementById('authScreen')?.classList.contains('hidden')?note('Выйди в меню входа и войди через Google или по логину.'):void beginGoogle();
  w.r7vikHybridLogout=()=>{
-  token++;arena.cancel();identity=null;activeCar=null;paint();
-  leaving=client.auth.signOut({scope:'local'}).catch(()=>{}).finally(()=>{leaving=null;});
+  token++;arena.cancel();w.r7vikHybridPlayerSettings?.clear();
+  const flush=cloud?.flush();
+  identity=null;activeCar=null;paint();
+  leaving=Promise.resolve(flush).catch(()=>{}).then(()=>{
+   cloud?.reset();return client.auth.signOut({scope:'local'});
+  }).catch(()=>{}).finally(()=>{leaving=null;});
  };
  w.r7vikHybridProfile=actor;
  w.r7vikBankAdminAccount=actor; // Arena board integration only.
@@ -70,7 +139,7 @@ if(w.isSecureContext&&endpoint?.url==='https://ptljdccetxmxgstojrpm.supabase.co'
   const me=actor(),view=me?board?.current():null;
   if(!me){
     const p=d.createElement('p');
-    p.textContent='Для заезда с другим игроком войди через Google. Остальная игра работает без интернета.';
+    p.textContent='Для заезда с другим игроком войди в аккаунт. Остальная игра работает без интернета.';
     node.append(p);return;
   }
   const card=d.createElement('div');card.className='card';
