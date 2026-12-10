@@ -2126,7 +2126,7 @@ body {
 <div id="r7vikPublicAccount" hidden><button type="button" class="btn btn-secondary btn-sm" id="r7vikResetOpen">Забыли пароль?</button><form class="auth-form" id="r7vikRegister" hidden>
    <div class="auth-field"><label for="r7vikRegisterName">Логин</label><input id="r7vikRegisterName" required minlength="3" maxlength="20" autocomplete="username" autocapitalize="none" /></div>
    
-   <div class="auth-field"><label for="r7vikRegisterPass">Пароль</label><input id="r7vikRegisterPass" required type="password" minlength="12" maxlength="72" autocomplete="new-password" /></div>
+   <div class="auth-field"><label for="r7vikRegisterPass">Пароль</label><input id="r7vikRegisterPass" required type="password" minlength="6" maxlength="72" autocomplete="new-password" /></div>
    <button id="r7vikRegisterPrepare" class="btn btn-secondary" type="button">Показать код восстановления</button>
    <div id="r7vikRegisterGenerated" hidden>
       <p>Сохрани этот код. Без него восстановить забытый пароль не получится.</p>
@@ -2138,7 +2138,7 @@ body {
  </form><form class="auth-form" id="r7vikReset" hidden>
    <div class="auth-field"><label for="r7vikResetName">Логин</label><input id="r7vikResetName" required minlength="3" maxlength="20" autocomplete="username" autocapitalize="none" /></div>
    <div class="auth-field"><label for="r7vikResetPrevious">Прежний код восстановления</label><input id="r7vikResetPrevious" required maxlength="80" autocomplete="off" /></div>
-   <div class="auth-field"><label for="r7vikResetPass">Новый пароль</label><input id="r7vikResetPass" required type="password" minlength="12" maxlength="72" autocomplete="new-password" /></div>
+   <div class="auth-field"><label for="r7vikResetPass">Новый пароль</label><input id="r7vikResetPass" required type="password" minlength="6" maxlength="72" autocomplete="new-password" /></div>
    <button id="r7vikResetPrepare" class="btn btn-secondary" type="button">Показать новый код восстановления</button>
    <div id="r7vikResetGenerated" hidden>
       <p>Сохрани этот код. Без него восстановить забытый пароль не получится.</p>
@@ -17873,6 +17873,6 @@ function adminOpenMaskEditor(source,idx){return MASK_EDITOR.open(source,idx);}
 </script>
 <script src="./supabase.js"></script>
 <script src="./online-config.js?v=street-entry-2"></script>
-<script type="module" src="./local-arena-google.mjs?v=1-public-account-cloud"></script>
+<script type="module" src="./local-arena-google.mjs?v=1-public-account-cloud-pw6"></script>
 </body>
 </html>

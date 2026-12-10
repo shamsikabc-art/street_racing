@@ -1,4 +1,4 @@
-import {newRecoveryCode,validCode,validLogin,loginName,validNewPassword} from './recovery.mjs?v=code-1';
+import {newRecoveryCode,validCode,validLogin,loginName,validNewPassword,PASSWORD_MIN_LENGTH} from './recovery.mjs?v=code-2-pw6';
 export function isRecoveryUser(user){
  return user?.app_metadata?.r7vik_code_account===true&&user.is_anonymous!==true&&!!user.email_confirmed_at;
 }
@@ -43,7 +43,7 @@ export function attachRecoveryUI(client, doc, { request,enter,error:report,succe
    const n=loginName(id(key+'Name').value),pw=id(key+'Pass').value;
    if(busy)return;
    if(!validLogin(n))return report('Логин: от 3 до 20 латинских букв, цифр или знаков _.');
-   if(!validNewPassword(pw))return report('Пароль: не менее 12 символов и не более 72 байт.');
+   if(!validNewPassword(pw))return report(`Пароль: не менее ${PASSWORD_MIN_LENGTH} символов и не более 72 байт.`);
    if(bundle?.key!==key||!bundle.code||!id(key+'Saved').checked)return report('Сначала сохрани показанный код восстановления.');
    const old=key==='r7vikReset'?id(key+'Previous').value:undefined;
    if(key==='r7vikReset'&&!validCode(old))return report('Проверь прежний код восстановления.');
