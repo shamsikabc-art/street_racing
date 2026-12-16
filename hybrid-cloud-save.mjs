@@ -12,8 +12,11 @@ export function progress(raw){
  })));
 }
 function serialize(data){return JSON.stringify(stable(data));}
-export function makeCloudSave(rpc,{identity,current,read,accept,mark,notify}){
- let run=null,pending=null,busy=false,timer=null;
+export function makeCloudSave(rpc,{identity,current,read,accept,mark,notify,applyEconomy,applyArena}){
+ let run=null,pending=null,busy=false,timer=null,authorizing=false;
+ const ecoKeys=['cash','gold','vip','fuel','lastFuelRegenAt','rep'];
+ const strip=d=>Object.fromEntries(Object.entries(d||{}).filter(([k])=>!ecoKeys.includes(k)));
+ const wallet=d=>Object.fromEntries(ecoKeys.map(k=>[k,d?.[k]??0]));
  const valid=(r)=>Number.isSafeInteger(r?.revision)&&r.revision>=0&&(r.revision===0?r.data===null:r.data&&typeof r.data==='object');
  const readRemote=async()=>{try{const r=await rpc('r7vik_hybrid_cloud_get',{});return valid(r)?r:null;}catch{return null;}};
  function reset(){clearTimeout(timer);run=null;pending=null;}
@@ -51,7 +54,7 @@ export function makeCloudSave(rpc,{identity,current,read,accept,mark,notify}){
  }
  async function flush(){
   const cfg=run;
-  if(!cfg||busy||!pending||cfg.conflict||identity()!==cfg.key||current()!==cfg.key)return false;
+  if(!cfg||busy||authorizing||cfg.receipt||!pending||cfg.conflict||identity()!==cfg.key||current()!==cfg.key)return false;
   busy=true;
   const item=pending;
   const active=()=>run===cfg&&identity()===cfg.key&&current()===cfg.key;
@@ -103,5 +106,89 @@ export function makeCloudSave(rpc,{identity,current,read,accept,mark,notify}){
  const retry=()=>{if(!globalThis.document?.hidden)void flush();};
  const timerId=setInterval(retry,12000);
  timerId.unref?.();
- return {prepare,queue,flush,reset,dispose:()=>clearInterval(timerId)};
+ async function authority(kind,quote,invoke,accepted,expected){
+  const cfg=run, active=()=>cfg&&run===cfg&&identity()===cfg.key&&current()===cfg.key;
+  if(!active()||cfg.conflict||authorizing||busy)return {result:'pending'};
+  const signature=serialize([kind,quote]);
+  if(cfg.receipt&&cfg.receipt.signature!==signature)return {result:'pending'};
+  if(!cfg.receipt&&pending&&!await flush())return {result:'pending'};
+  if(!active()||cfg.conflict||authorizing||busy||!cfg.rev||!cfg.last||(!cfg.receipt&&pending))return {result:'pending'};
+  const prior=JSON.parse(cfg.last);
+  const local=read(cfg.key);
+  if(!local||serialize(wallet(local.data))!==serialize(wallet(prior)))return {result:'wallet_mismatch'};
+  authorizing=true;
+  const receipt=cfg.receipt??={signature,nonce:crypto.randomUUID()};
+  try{
+   const out=await invoke(cfg.rev,receipt.nonce);
+   if(!active())return {result:'pending'};
+   if(!accepted.includes(out?.result)){
+    // After an uncertain attempt, a denial may follow an already committed debit.
+    if(!receipt.uncertain)cfg.receipt=null;
+    return out||{result:'pending'};
+   }
+   receipt.uncertain=true;
+   expected=typeof expected==='function'?expected(out,prior,cfg.rev):expected;
+   if(kind==='ordinary-mail'&&expected?.knownOrdinaryReceipt===true&&Number.isSafeInteger(out.saveRevision)&&out.saveRevision<=cfg.rev){
+    cfg.receipt=null;return {...out,nonce:receipt.nonce};
+   }
+   if(!expected)return {result:'pending'};
+   const remote=await readRemote();
+   const garage=expected.garage?.(prior);
+   if(expected.garage&&!garage)return {result:'pending'};
+   const taskPatch=expected.verifiedStreetTasks;
+   const taskKeys=['activeQuests','dailyTasks','ecoLedger'];
+   if(taskPatch&&(!['street-finish','weekly-award'].includes(kind)||!taskKeys.every(k=>serialize(local.data[k])===serialize(prior[k]))
+    ||!Object.keys(taskPatch).every(k=>taskKeys.includes(k)&&taskPatch[k]&&typeof taskPatch[k]==='object'&&!Array.isArray(taskPatch[k]))))return {result:'pending'};
+   const questPatch=expected.verifiedQuestAction;
+   const questKeys=['activeQuests','dailyTasks','unlockedFeatures','ownedRims'];
+   if(questPatch&&(!['quest-action','part-buy','garage-action','refuel'].includes(kind)||!Object.keys(questPatch).every(k=>questKeys.includes(k)&&
+     serialize(local.data[k])===serialize(prior[k]))))return {result:'pending'};
+   const priorAfter={...prior,...(garage||{}),...(taskPatch||{}),...(questPatch||{})};
+   if(!active()||!remote||remote.revision!==cfg.rev+expected.revision
+    ||(out.saveRevision!==undefined&&out.saveRevision!==remote.revision)
+    ||serialize(strip(remote.data))!==serialize(strip(priorAfter))
+    ||Object.entries(expected.delta).some(([k,n])=>wallet(remote.data)[k]!==wallet(prior)[k]+n)
+    ||ecoKeys.filter(k=>k!=='lastFuelRegenAt'&&!Object.hasOwn(expected.delta,k)).some(k=>wallet(remote.data)[k]!==wallet(prior)[k])
+    ||serialize(wallet(read(cfg.key)?.data))!==serialize(wallet(prior))
+    ||!(expected.apply||applyEconomy)?.(cfg.key,wallet(prior),wallet(remote.data),garage?{
+     before:Object.fromEntries(Object.keys(garage).map(k=>[k,prior[k]])),after:garage,target:expected.target
+    }:null))return {result:'pending'};
+   if(taskPatch&&!globalThis.r7vikApplyVerifiedStreetTasks?.(cfg.key,taskPatch))throw Error('Missing Street task hook');
+   if(questPatch&&!globalThis.r7vikApplyVerifiedQuestAction?.(cfg.key,questPatch))throw Error('Missing quest action hook');
+   cfg.rev=remote.revision;cfg.last=serialize(remote.data);
+   mark(cfg.key,cfg.rev,cfg.last);
+   // Unsaved quest/design/etc. changes were never replaced. Rebase envelope
+   // only through live state, not through an older queued balance.
+   pending=null;cfg.receipt=null;
+   return {...out,nonce:receipt.nonce};
+  }catch{receipt.uncertain=true;return {result:'pending'};}
+  finally{authorizing=false;}
+ }
+ async function arenaReady(){
+  const cfg=run;
+  if(!cfg||authorizing||busy||cfg.conflict||!cfg.rev||!cfg.last||identity()!==cfg.key||current()!==cfg.key)return false;
+  if(pending&&pending.sig!==cfg.last)await flush();
+  return run===cfg&&!cfg.conflict&&!busy&&!authorizing&&serialize(read(cfg.key)?.data)===cfg.last;
+ }
+ async function refreshArena(receipt){
+  const cfg=run,target=receipt.finishRevision??receipt.admissionRevision;
+  const active=()=>cfg&&run===cfg&&identity()===cfg.key&&current()===cfg.key;
+  if(!active()||busy||authorizing||cfg.receipt||cfg.conflict||!cfg.last||
+    ![receipt.beforeRevision,receipt.admissionRevision,target].every(Number.isSafeInteger))return false;
+  if(cfg.rev>=target)return true;
+  if(cfg.rev!==receipt.beforeRevision&&cfg.rev!==receipt.admissionRevision)return false;
+  authorizing=true;
+  try{
+   const remote=await readRemote();
+   if(!active()||remote?.revision!==target||serialize(read(cfg.key)?.data)!==cfg.last)return false;
+   const prior=JSON.parse(cfg.last),fields=['fuel','lastFuelRegenAt','gold','vip','arenaWins','arenaLosses','activeQuests','dailyTasks','ecoLedger'];
+   const omit=x=>Object.fromEntries(Object.entries(x).filter(([k])=>!fields.includes(k)));
+   if(serialize(omit(prior))!==serialize(omit(remote.data)))return false;
+   const patch=Object.fromEntries(fields.filter(k=>Object.hasOwn(remote.data,k)).map(k=>[k,remote.data[k]]));
+   if(!applyArena?.(cfg.key,patch))return false;
+   cfg.rev=target;cfg.last=serialize(remote.data);pending=null;cfg.uncertain=null;
+   mark(cfg.key,target,cfg.last);return true;
+  }finally{authorizing=false;}
+ }
+ return {prepare,queue,flush,reset,authority,arenaReady,refreshArena,dispose:()=>clearInterval(timerId)};
 }

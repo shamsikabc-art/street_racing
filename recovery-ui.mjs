@@ -1,13 +1,13 @@
-import {newRecoveryCode,validCode,validLogin,loginName,validNewPassword,PASSWORD_MIN_LENGTH} from './recovery.mjs?v=code-2-pw6';
+import {newRecoveryCode,validCode,validLogin,loginName,validNewPassword} from './recovery.mjs?v=code-2-pw6';
 export function isRecoveryUser(user){
  return user?.app_metadata?.r7vik_code_account===true&&user.is_anonymous!==true&&!!user.email_confirmed_at;
 }
-export function attachRecoveryUI(client, doc, { request,enter,error:report,success }) {
+export function attachRecoveryUI(client, doc, { request,enter,passwordTicket,error:report,success }) {
  const id=k=>doc.getElementById(k);
  const fn=async (action,body)=>{
   const x=await request({action,...body});
   if(x?.error){
-   const lines={invalid:'Не удалось войти или восстановить доступ. Проверь введённые данные.',not_available:'Логин недоступен или достигнут лимит. Попробуй позже.',keep_replacement:'Пароль не изменён. Сохрани оба кода: если прежний уже не подходит, используй новый.',retry_same_code:'Попробуй ещё раз с тем же показанным кодом.'};
+   const lines={invalid:'Не удалось войти или восстановить доступ. Проверь введённые данные.',not_available:'Логин недоступен или достигнут лимит. Попробуй позже.',keep_replacement:'Пароль не изменён. Сохрани оба кода: если прежний уже не подходит, используй новый.',retry_same_code:'Попробуй ещё раз с тем же показанным кодом.',guest_not_bound:'Гостевой прогресс не перенесён и остался на устройстве.'};
    throw Error(lines[x.error]||'Действие не подтверждено сервером. Сохрани показанный код и попробуй позже.');
   }
   return x;
@@ -51,9 +51,13 @@ export function attachRecoveryUI(client, doc, { request,enter,error:report,succe
    const submit=id(key+'Submit');submit.disabled=true;
    try{
     if(key==='r7vikRegister'){
-     const x=await fn('register',{login:n,password:pw,code:bundle.code});
-     if(x?.result==='created')success('Аккаунт создан. Войди со своим логином и паролем.');
-     else{await storeSession(x);await enter();}
+     const guest_ticket=await passwordTicket?.(n);
+     const x=await fn('register',{login:n,password:pw,code:bundle.code,...(guest_ticket?{guest_ticket}:{})});
+     if(x?.result==='created'){
+      success('Аккаунт создан. Войди со своим логином и паролем.');
+      doc.getElementById('authTabLogin').click();
+      success('Аккаунт создан. Войди со своим логином и паролем.');
+     }else{await storeSession(x);await enter();}
     }else{
      const x=await fn('reset',{login:n,password:pw,previous:old,next:bundle.code});
      if(x?.result!=='changed')throw Error('Смена пароля не подтверждена.');

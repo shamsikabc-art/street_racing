@@ -1,0 +1,21 @@
+{
+  "wheel_pivot_px": [
+    90,
+    90
+  ],
+  "body_canvas_px": [
+    800,
+    284
+  ],
+  "axle_hubs_px": {
+    "rear": [
+      159,
+      206
+    ],
+    "front": [
+      631,
+      206
+    ]
+  },
+  "mounted_wheel_sprite_size_px": 147.34
+}
